@@ -11,7 +11,7 @@
  * example `price is not a decimal string`; the socket drops it and logs.
  */
 import { isDecimalString } from './decimal';
-import { msOfGatewayTime } from './time';
+import { msOfGatewayTime, secondsOfGatewayTime } from './time';
 import type {
   BookDeltaMessage,
   BookSnapshotMessage,
@@ -341,7 +341,7 @@ const n = Number;
 
 function candle(c: CandleWire): CandleData {
   return {
-    time: c.time,
+    time: secondsOfGatewayTime(c.time),
     open: n(c.open),
     high: n(c.high),
     low: n(c.low),

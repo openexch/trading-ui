@@ -4,10 +4,10 @@
  * shape check). The golden files under src/test/golden/marketdata are
  * byte-exact copies of the market-data service's golden frames (gateway
  * repository, tests/golden/marketdata, commit c74f1ef), with every
- * `timestamp` in epoch microseconds, the API's time unit since gateway #34
- * (the old milliseconds times 1000; a candle's `time` stays in seconds).
- * Every one must parse with the UI's decoder, give its times back in epoch
- * milliseconds, carry every field of its schema with its JSON type,
+ * `timestamp` and candle `time` in epoch microseconds, the API's time unit
+ * since gateway #34 (the old milliseconds times 1000, the old candle seconds
+ * times 1000000). Every one must parse with the UI's decoder, give its
+ * times back in epoch milliseconds (candles: epoch seconds), carry every field of its schema with its JSON type,
  * and give decimal strings for prices. The schema itself is tied to the wire
  * types at compile time (`satisfies` in marketFrames.ts) and checked here at
  * type level too.
@@ -137,11 +137,18 @@ describe('market frames: golden files parse with the UI decoder', () => {
     expect([d.priceChange, d.priceChangePercent]).toEqual([-3, -0.02]);
   });
 
-  it('candles: time in epoch seconds, OHLC and volume decimal strings', () => {
+  it('candles: time in epoch µs on the wire, epoch seconds decoded; OHLC and volume decimal strings', () => {
     const h = decodeMarketFrame(JSON.parse(golden('candle_history_1m')));
     expect(h.type === 'CANDLE_HISTORY' && h.candles[0]).toEqual({
       time: 1700000040, open: 15000, high: 15001, low: 15000, close: 15001, volume: 0.75, tradeCount: 2,
     });
+  });
+
+  it('a candle time inside a second floors to that second', () => {
+    const raw = JSON.parse(golden('candle_update_open'));
+    raw.candle.time = 1_700_000_100_999_999;
+    const d = decodeMarketFrame(raw);
+    expect(d.type === 'CANDLE_UPDATE' && d.candle.time).toBe(1_700_000_100);
   });
 
   it('GET /api/candles body: marketId is a JSON number, candles decode', () => {
