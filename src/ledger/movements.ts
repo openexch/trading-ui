@@ -7,6 +7,7 @@
  * ledger is not available and shows no rows.
  */
 import { apiRequest } from '../api/gateway';
+import { msOfGatewayTimeOrNull } from '../api/time';
 import { int } from './engine';
 
 export interface Movement {
@@ -18,7 +19,7 @@ export interface Movement {
   /** Signed decimal string ("-0.004", "650.005"). */
   delta: string | null;
   balanceAfter: string | null;
-  /** Core cluster time (ms). */
+  /** Core cluster time (epoch ms; the gateway sends µs). */
   at: number | null;
 }
 
@@ -41,7 +42,7 @@ export function parseMovement(raw: unknown): Movement | null {
     asset: text(o.asset),
     delta: signed(o.delta),
     balanceAfter: signed(o.balanceAfter),
-    at: int(o.at),
+    at: msOfGatewayTimeOrNull(int(o.at)),
   };
 }
 

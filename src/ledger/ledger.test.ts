@@ -17,7 +17,10 @@ describe('engine frame', () => {
     expect(s.core.term).toBe(4);
     expect(leaderOf(s.core)?.commitPosition).toBe(51_234_816);
     expect(s.core.nodes[2].behindBytes).toBe(4816);
-    expect(s.core.lastElection).toMatchObject({ previousTerm: 3, term: 4, observedGapMs: 1200, durationMs: null });
+    expect(s.core.lastElection).toMatchObject({ atMs: 500, previousTerm: 3, term: 4, observedGapMs: 1200, durationMs: null });
+    // atUs on the wire (epoch µs), atMs in UI state.
+    expect(s.core.snapshot.atMs).toBe(1_000);
+    expect(s.core.nodes[0].snapshot.atMs).toBe(1_000);
     expect(s.matchingEngine.nodes[2]).toMatchObject({ role: 'unreachable', live: false, error: 'timeout', commitPosition: null });
     expect(s.bridge).toEqual({ consumedJournalSeq: 880, meJournalSeq: 882, entriesBehind: 2 });
   });
@@ -47,13 +50,13 @@ describe('engine frame', () => {
 
   it('election frames: start and end; anything without a cluster, phase or time is dropped', () => {
     expect(parseElectionFrame({
-      type: 'election', cluster: 'core', phase: 'start', atMs: 10, previousTerm: 3, previousLeaderId: 0, lastCommitPosition: 99, candidates: [1, 2],
-    })).toMatchObject({ cluster: 'core', phase: 'start', candidates: [1, 2], lastCommitPosition: 99, term: null });
+      type: 'election', cluster: 'core', phase: 'start', atUs: 10_000, previousTerm: 3, previousLeaderId: 0, lastCommitPosition: 99, candidates: [1, 2],
+    })).toMatchObject({ cluster: 'core', phase: 'start', atMs: 10, candidates: [1, 2], lastCommitPosition: 99, term: null });
     expect(parseElectionFrame({
-      type: 'election', cluster: 'matchingEngine', phase: 'end', atMs: 20, previousTerm: 3, previousLeaderId: 0, term: 4, leaderId: 1,
+      type: 'election', cluster: 'matchingEngine', phase: 'end', atUs: 20_000, previousTerm: 3, previousLeaderId: 0, term: 4, leaderId: 1,
       firstEntryPosition: null, durationMs: null, observedGapMs: 900, orderEntryReopened: null,
     })).toMatchObject({ cluster: 'matchingEngine', phase: 'end', term: 4, leaderId: 1, observedGapMs: 900 });
-    expect(parseElectionFrame({ type: 'election', cluster: 'bridge', phase: 'start', atMs: 1 })).toBeNull();
+    expect(parseElectionFrame({ type: 'election', cluster: 'bridge', phase: 'start', atUs: 1_000 })).toBeNull();
     expect(parseElectionFrame({ type: 'election', cluster: 'core', phase: 'start' })).toBeNull();
   });
 
@@ -67,8 +70,8 @@ describe('engine frame', () => {
 });
 
 describe('engine store', () => {
-  const start = parseElectionFrame({ type: 'election', cluster: 'core', phase: 'start', atMs: 10, previousTerm: 3, previousLeaderId: 0 })!;
-  const end = parseElectionFrame({ type: 'election', cluster: 'core', phase: 'end', atMs: 20, previousTerm: 3, previousLeaderId: 0, term: 4, leaderId: 1 })!;
+  const start = parseElectionFrame({ type: 'election', cluster: 'core', phase: 'start', atUs: 10_000, previousTerm: 3, previousLeaderId: 0 })!;
+  const end = parseElectionFrame({ type: 'election', cluster: 'core', phase: 'end', atUs: 20_000, previousTerm: 3, previousLeaderId: 0, term: 4, leaderId: 1 })!;
 
   it('nothing is shown before a frame, or while the stream is down', () => {
     const st = createEngineStore();
@@ -136,13 +139,14 @@ const item = (over: Partial<Record<keyof TrailItem, unknown>> & { eventSeq: numb
 });
 
 describe('order trail', () => {
+  // `at` and `me.at` are epoch microseconds on the wire; the steps carry epoch ms.
   const items = [
-    item({ eventSeq: 10, event: 'ACCEPTED', status: 'PENDING_NEW', coreLogPosition: 5000, holdRemaining: '650.005', at: 1_000 }),
-    item({ eventSeq: 11, event: 'ACK_NEW', coreLogPosition: 5100, me: { epoch: '7', egressSeq: 40, journalSeq: 900, at: 1_002 }, at: 1_004 }),
+    item({ eventSeq: 10, event: 'ACCEPTED', status: 'PENDING_NEW', coreLogPosition: 5000, holdRemaining: '650.005', at: 1_000_000 }),
+    item({ eventSeq: 11, event: 'ACK_NEW', coreLogPosition: 5100, me: { epoch: '7', egressSeq: 40, journalSeq: 900, at: 1_002_000 }, at: 1_004_000 }),
     item({
       eventSeq: 12, event: 'FILL', status: 'FILLED', coreLogPosition: 5200, liquidity: 'MAKER', tradeId: '500231',
-      lastPrice: '65000.5', lastQty: '0.004', holdRemaining: '0', at: 1_010,
-      me: { epoch: '7', egressSeq: 41, journalSeq: 905, at: 1_006 },
+      lastPrice: '65000.5', lastQty: '0.004', holdRemaining: '0', at: 1_010_000,
+      me: { epoch: '7', egressSeq: 41, journalSeq: 905, at: 1_006_000 },
     }),
   ].map(i => parseTrailItem(i)!);
 
@@ -176,7 +180,7 @@ describe('order trail', () => {
   });
 
   it('other events are named steps at their core log position; records out of order are sorted', () => {
-    const cancel = parseTrailItem(item({ eventSeq: 13, event: 'CANCELLED', coreLogPosition: 5300, at: 1_020 }))!;
+    const cancel = parseTrailItem(item({ eventSeq: 13, event: 'CANCELLED', coreLogPosition: 5300, at: 1_020_000 }))!;
     const steps = trailSteps([cancel, ...items], null);
     expect(steps[steps.length - 1].label).toBe('Cancelled');
     expect(steps[steps.length - 1].positions).toEqual([{ label: 'core log', value: 5300 }]);
@@ -229,7 +233,7 @@ describe('reading the trail and the movements', () => {
     const urls = replies({
       status: 200,
       body: {
-        items: [{ logPosition: 51234816, kind: 'SETTLE', asset: 'USD', delta: '-260.002', balanceAfter: '9739.998', at: 9 }],
+        items: [{ logPosition: 51234816, kind: 'SETTLE', asset: 'USD', delta: '-260.002', balanceAfter: '9739.998', at: 9_000 }],
         nextCursor: 'n1',
       },
     });

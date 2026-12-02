@@ -1293,13 +1293,13 @@ describe('Ladder shell', () => {
     // One-click is armed, then a core election starts.
     fireEvent.click(screen.getByRole('switch', { name: /one-click/i }));
     expect(strip().getAttribute('data-armed')).toBe('true');
-    toStream({ type: 'election', cluster: 'core', phase: 'start', atMs: Date.now(), previousTerm: 4, previousLeaderId: 0, lastCommitPosition: 1, candidates: [1] });
+    toStream({ type: 'election', cluster: 'core', phase: 'start', atUs: Date.now() * 1000, previousTerm: 4, previousLeaderId: 0, lastCommitPosition: 1, candidates: [1] });
     await waitFor(() => expect(coreLine().getAttribute('data-electing')).toBe('true'));
     expect(strip().querySelector('[data-result="waiting"]')!.textContent).toMatch(/order entry is waiting\. Nothing is lost/);
     expect(strip().getAttribute('data-armed')).toBeNull();
 
     toStream({
-      type: 'election', cluster: 'core', phase: 'end', atMs: Date.now() + 1, previousTerm: 4, previousLeaderId: 0, term: 5, leaderId: 1,
+      type: 'election', cluster: 'core', phase: 'end', atUs: (Date.now() + 1) * 1000, previousTerm: 4, previousLeaderId: 0, term: 5, leaderId: 1,
       firstEntryPosition: null, durationMs: null, observedGapMs: 900, orderEntryReopened: null,
     });
     await waitFor(() => expect(coreLine().getAttribute('data-electing')).toBeNull());

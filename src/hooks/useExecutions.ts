@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { marketIdFromApi } from '../api/marketId';
+import { msOfGatewayTime } from '../api/time';
 import { parseDecimal } from '../api/decimal';
 import { readHistoryPage } from './historyPage';
 import { subscribeFillsGap } from './fillsGap';
@@ -41,7 +42,7 @@ export function mapFill(f: FillWire): ExecutionEntry {
     price: parseDecimal(f.price, 'price'),
     quantity: parseDecimal(f.quantity, 'quantity'),
     maker: f.maker === true,
-    executedAtMs: f.executedAt,
+    executedAtMs: msOfGatewayTime(f.executedAt),
   };
 }
 
