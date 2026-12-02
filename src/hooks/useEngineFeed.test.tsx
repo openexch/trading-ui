@@ -130,7 +130,7 @@ describe('startEngineFeed', () => {
     s.open();
     s.frame({ type: 'subscribed', channels: ['engine'] });
     s.frame(engineFrame());
-    s.frame({ type: 'election', cluster: 'core', phase: 'start', atMs: 2_000, previousTerm: 3, previousLeaderId: 0, candidates: [1] });
+    s.frame({ type: 'election', cluster: 'core', phase: 'start', atUs: 2_000_000, previousTerm: 3, previousLeaderId: 0, candidates: [1] });
     expect(statuses).toEqual(['connecting', 'live']);
     expect(engines).toHaveLength(1);
     expect(elections).toHaveLength(1);

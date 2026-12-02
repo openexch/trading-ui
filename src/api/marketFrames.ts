@@ -11,6 +11,7 @@
  * example `price is not a decimal string`; the socket drops it and logs.
  */
 import { isDecimalString } from './decimal';
+import { msOfGatewayTime } from './time';
 import type {
   BookDeltaMessage,
   BookSnapshotMessage,
@@ -359,7 +360,7 @@ function ticker(t: TickerEntryWire) {
     high24h: n(t.high24h),
     low24h: n(t.low24h),
     volume24h: n(t.volume24h),
-    timestamp: t.timestamp,
+    timestamp: msOfGatewayTime(t.timestamp),
   };
 }
 
@@ -376,7 +377,7 @@ export function decodeMarketFrame(raw: unknown): WebSocketMessage {
         bids: f.bids.map(level),
         asks: f.asks.map(level),
         bookVersion: f.bookVersion,
-        timestamp: f.timestamp,
+        timestamp: msOfGatewayTime(f.timestamp),
       };
       if (f.stale) out.stale = true;
       return out;
@@ -397,7 +398,7 @@ export function decodeMarketFrame(raw: unknown): WebSocketMessage {
         askVersion: f.askVersion,
         bookVersion: f.bookVersion,
         fromVersion: f.fromVersion,
-        timestamp: f.timestamp,
+        timestamp: msOfGatewayTime(f.timestamp),
       };
       return out;
     }
@@ -412,10 +413,10 @@ export function decodeMarketFrame(raw: unknown): WebSocketMessage {
           quantity: n(t.quantity),
           tradeCount: t.tradeCount,
           side: t.side,
-          timestamp: t.timestamp,
+          timestamp: msOfGatewayTime(t.timestamp),
           journalSeq: Number.isInteger(t.journalSeq) ? t.journalSeq! : null,
         })),
-        timestamp: f.timestamp,
+        timestamp: msOfGatewayTime(f.timestamp),
       };
       return out;
     }
@@ -425,7 +426,7 @@ export function decodeMarketFrame(raw: unknown): WebSocketMessage {
     }
     case 'TICKERS': {
       const f = raw as TickersWire;
-      const out: TickersMessage = { type: 'TICKERS', tickers: f.tickers.map(ticker), timestamp: f.timestamp };
+      const out: TickersMessage = { type: 'TICKERS', tickers: f.tickers.map(ticker), timestamp: msOfGatewayTime(f.timestamp) };
       return out;
     }
     case 'CANDLE_HISTORY': {
@@ -454,7 +455,7 @@ export function decodeMarketFrame(raw: unknown): WebSocketMessage {
       return out;
     }
     case 'PONG': {
-      const out: PongMessage = { type: 'PONG', timestamp: (raw as PongWire).timestamp };
+      const out: PongMessage = { type: 'PONG', timestamp: msOfGatewayTime((raw as PongWire).timestamp) };
       return out;
     }
     case 'ERROR': {

@@ -25,6 +25,7 @@
  */
 import { apiRequest } from '../api/gateway';
 import { isDecimalString } from '../api/decimal';
+import { msOfGatewayTimeOrNull } from '../api/time';
 import { int } from './engine';
 import type { SubmitTime } from './orderEvents';
 
@@ -32,7 +33,7 @@ export interface TrailMe {
   epoch: string | null;
   journalSeq: number | null;
   egressSeq: number | null;
-  /** Matching-engine time of the record (ms), when the gateway sends it. */
+  /** Matching-engine time of the record (epoch ms; the gateway sends µs), when the gateway sends it. */
   at: number | null;
 }
 
@@ -47,7 +48,7 @@ export interface TrailItem {
   lastPrice: string | null;
   lastQty: string | null;
   holdRemaining: string | null;
-  /** Core cluster time (ms). */
+  /** Core cluster time (epoch ms; the gateway sends µs). */
   at: number | null;
 }
 
@@ -74,7 +75,7 @@ function me(raw: unknown): TrailMe | null {
     // An older gateway named this field logPosition; it is the ME's egress
     // sequence either way, and is never shown as a log position.
     egressSeq: int(o.egressSeq) ?? int(o.logPosition),
-    at: int(o.at),
+    at: msOfGatewayTimeOrNull(int(o.at)),
   };
 }
 
@@ -97,7 +98,7 @@ export function parseTrailItem(raw: unknown): TrailItem | null {
     lastPrice: money(o.lastPrice),
     lastQty: money(o.lastQty),
     holdRemaining: money(o.holdRemaining),
-    at: int(o.at),
+    at: msOfGatewayTimeOrNull(int(o.at)),
   };
 }
 

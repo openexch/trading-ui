@@ -228,9 +228,11 @@ export interface ApiOrder {
   meReason: number | null;
   meOrderId: string | null;
   hold?: { assetId: string; amount: string; remaining?: string } | null;
+  /** Epoch microseconds, as on the wire (api/time.ts converts). */
   createdAt: number;
   updatedAt: number;
   displayQuantity?: string | null;
+  /** Epoch microseconds, as on the wire. */
   expiresAt?: number | null;
   budget?: string | null;
 }

@@ -4,6 +4,7 @@ import { EV, track } from '../analytics';
 import type { UserOrder, ApiOrder, OrderStatus, OrderType } from '../types/market';
 import { apiRequest } from '../api/gateway';
 import { marketIdFromApi } from '../api/marketId';
+import { msOfGatewayTime } from '../api/time';
 import { parseDecimal, parseOptionalDecimal } from '../api/decimal';
 import { marketSymbol } from '../markets/marketStore';
 
@@ -31,7 +32,7 @@ export function mapOrder(o: ApiOrder): UserOrder {
     remainingQuantity: parseDecimal(o.remainingQuantity, 'remainingQuantity'),
     filledQuantity: parseDecimal(o.filledQuantity, 'filledQuantity'),
     status: o.status as OrderStatus,
-    timestamp: o.createdAt,
+    timestamp: msOfGatewayTime(o.createdAt),
   };
 }
 

@@ -3,8 +3,11 @@
  * Market frames against the UI's types (the UI half of the frame and REST
  * shape check). The golden files under src/test/golden/marketdata are
  * byte-exact copies of the market-data service's golden frames (gateway
- * repository, tests/golden/marketdata, commit c74f1ef): every one must parse
- * with the UI's decoder, carry every field of its schema with its JSON type,
+ * repository, tests/golden/marketdata, commit c74f1ef), with every
+ * `timestamp` in epoch microseconds, the API's time unit since gateway #34
+ * (the old milliseconds times 1000; a candle's `time` stays in seconds).
+ * Every one must parse with the UI's decoder, give its times back in epoch
+ * milliseconds, carry every field of its schema with its JSON type,
  * and give decimal strings for prices. The schema itself is tied to the wire
  * types at compile time (`satisfies` in marketFrames.ts) and checked here at
  * type level too.

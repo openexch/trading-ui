@@ -610,7 +610,7 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
   async history() {
     signIn();
     const page1 = {
-      items: [apiOrder({ orderId: '11', status: 'FILLED', updatedAt: 9 }), apiOrder({ orderId: '12', status: 'NEW' })],
+      items: [apiOrder({ orderId: '11', status: 'FILLED', createdAt: 1763373601195000, updatedAt: 1763373601200123 }), apiOrder({ orderId: '12', status: 'NEW' })],
       nextCursor: 'b3x9',
       asOf: { ageMs: 120, stale: false, eventSeq: 88230 },
     };
@@ -622,6 +622,8 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
     const { result } = renderHook(() => useOrderHistory());
     await waitFor(() => expect(result.current.orders.map(o => o.omsOrderId)).toEqual(['11']));
     expect(result.current.hasMore).toBe(true);
+    // Epoch microseconds on the wire, epoch ms in UI state.
+    expect(result.current.orders[0]).toMatchObject({ createdAtMs: 1763373601195, updatedAtMs: 1763373601200.123 });
     await act(async () => {
       await result.current.loadMore();
     });
@@ -639,7 +641,7 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
   async fills() {
     signIn();
     const fill = (tradeId: string, maker: boolean | null) => ({
-      tradeId, orderId: '1042', marketId: '1', side: 'BUY', price: '65000.5', quantity: '0.004', maker, executedAt: 1763373601200,
+      tradeId, orderId: '1042', marketId: '1', side: 'BUY', price: '65000.5', quantity: '0.004', maker, executedAt: 1763373601200123, // epoch microseconds
     });
     routes.push(
       { match: c => c.url === '/api/v2/fills?limit=100', reply: { status: 200, body: { items: [fill('500231', true)], nextCursor: 'ZjF8', asOf: {} } } },
@@ -648,7 +650,7 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
     const { result } = renderHook(() => useExecutions());
     await waitFor(() => expect(result.current.executions).toHaveLength(1));
     expect(result.current.executions[0]).toEqual({
-      tradeId: '500231', omsOrderId: '1042', marketId: 1, side: 'BUY', price: 65000.5, quantity: 0.004, maker: true, executedAtMs: 1763373601200,
+      tradeId: '500231', omsOrderId: '1042', marketId: 1, side: 'BUY', price: 65000.5, quantity: 0.004, maker: true, executedAtMs: 1763373601200.123,
     });
     await act(async () => {
       await result.current.loadMore();
