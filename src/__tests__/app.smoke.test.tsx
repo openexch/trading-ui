@@ -139,10 +139,10 @@ describe('App smoke', () => {
     );
 
     fireEvent.click(await screen.findByRole('button', { name: /^dev$/i }));
-    // Drawer content: balances + transfer + sign out
+    // A gateway without any transfer limits grants no demo transfers.
     expect(await screen.findByRole('button', { name: /sign out/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /deposit/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /withdraw/i })).toBeTruthy();
+    expect(await screen.findByText(/Demo deposits and withdrawals are unavailable/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /deposit|withdraw/i })).toBeNull();
   });
 
   it('submits a limit order to the gateway with exact money strings, a key and no userId', async () => {

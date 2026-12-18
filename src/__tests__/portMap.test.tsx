@@ -31,7 +31,8 @@ import { AuthProvider, useAuth } from '../auth/AuthContext';
 import { getSession, setSession } from '../auth/session';
 import { AuthModal } from '../components/Auth/AuthModal';
 import { BalancesProvider, useBalances } from '../hooks/useBalances';
-import { transferFunds, useApi } from '../hooks/useApi';
+import { transferFunds } from '../api/demoTransfers';
+import { useApi } from '../hooks/useApi';
 import { useOrders } from '../hooks/useOrders';
 import { useOrderHistory } from '../hooks/useOrderHistory';
 import { useExecutions } from '../hooks/useExecutions';
@@ -448,23 +449,24 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
     );
     const { result } = renderHook(() => useBalances(), { wrapper });
     await waitFor(() => expect(result.current.assets).toHaveLength(2));
-    expect(result.current.assets[1]).toEqual({ assetId: '0', asset: 'USD', available: 9349.995, locked: 650.005, total: 10000 });
+    expect(result.current.assets[1]).toEqual({ assetId: '0', asset: 'USD', available: '9349.995', locked: '650.005', total: '10000' });
     expect(calls.some(c => /\/accounts\//.test(c.url))).toBe(false);
   },
 
   async deposit() {
     signIn();
-    const r = await transferFunds('deposit', '0', 1000);
-    expect(r).toEqual({ success: true, message: 'Deposit successful' });
+    const asset = { assetId: '0', demoTransferMax: '100000' };
+    const r = await transferFunds('deposit', getSession()!, asset, '1.00000000');
+    expect(r).toEqual({ success: true, message: 'Demo deposit successful.' });
     const [call] = callsTo('POST', '/api/v2/balances/deposit');
-    expect(call.body).toEqual({ assetId: '0', amount: '1000.00000000' });
+    expect(call.body).toEqual({ assetId: '0', amount: '1.00000000' });
     expect(call.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/);
-    // The faucet cap is the gateway's refusal, shown with its detail.
+    // The gateway may have a newer limit. Keep internal detail out of the UI.
     routes.push({
       match: c => c.url === '/api/v2/balances/deposit',
       reply: { status: 422, body: apiError('REJECTED', 'above the faucet cap', null, 'at most 10000 of asset 0 per request') },
     });
-    expect((await transferFunds('deposit', '0', 99999)).message).toBe('at most 10000 of asset 0 per request');
+    expect((await transferFunds('deposit', getSession()!, asset, '99999')).message).toBe('Transfer refused. Check the current limit for this asset.');
     // A new attempt is a new key.
     const keys = callsTo('POST', '/api/v2/balances/deposit').map(c => c.headers['Idempotency-Key']);
     expect(new Set(keys).size).toBe(2);
@@ -472,17 +474,18 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
 
   async withdraw() {
     signIn();
-    expect((await transferFunds('withdraw', '0', 5)).success).toBe(true);
+    const asset = { assetId: '0', demoTransferMax: '1000000000' };
+    expect((await transferFunds('withdraw', getSession()!, asset, '1')).success).toBe(true);
     const [call] = callsTo('POST', '/api/v2/balances/withdraw');
-    expect(call.body).toEqual({ assetId: '0', amount: '5.00000000' });
+    expect(call.body).toEqual({ assetId: '0', amount: '1' });
     expect(call.headers['Idempotency-Key']).toBeTruthy();
     // Refused for funds.
     routes.push({
       match: c => c.url === '/api/v2/balances/withdraw',
       reply: { status: 422, body: apiError('REJECTED', 'rejected by the core', 'INSUFFICIENT_FUNDS') },
     });
-    const refused = await transferFunds('withdraw', '0', 1e9);
-    expect(refused).toEqual({ success: false, message: 'insufficient balance for this order' });
+    const refused = await transferFunds('withdraw', getSession()!, asset, '1000000000');
+    expect(refused).toEqual({ success: false, message: 'Insufficient available balance for this withdrawal.' });
   },
 
   async place() {
