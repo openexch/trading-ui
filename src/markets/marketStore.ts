@@ -107,9 +107,10 @@ export function subscribeMarkets(listener: () => void): () => void {
 }
 
 /** Fetch the list once. Resolves true when the store holds a list. */
-export async function loadMarkets(): Promise<boolean> {
+export async function loadMarkets(signal?: AbortSignal): Promise<boolean> {
   try {
-    const res = await apiRequest<unknown>('/markets', { auth: false });
+    const res = await apiRequest<unknown>('/markets', { auth: false, signal });
+    if (signal?.aborted) return false;
     if (!res.ok) {
       console.error('[markets] GET /api/v2/markets refused:', res.status, res.error.code, res.error.error);
       return false;
@@ -117,7 +118,7 @@ export async function loadMarkets(): Promise<boolean> {
     setMarketList(mapMarketsBody(res.body));
     return true;
   } catch (e) {
-    console.error('[markets] GET /api/v2/markets failed:', e);
+    if (!signal?.aborted) console.error('[markets] GET /api/v2/markets failed:', e);
     return false;
   }
 }

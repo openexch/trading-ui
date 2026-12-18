@@ -68,6 +68,7 @@ export interface RequestOptions {
   idempotencyKey?: string;
   /** Send the session's bearer credential (default true). */
   auth?: boolean;
+  signal?: AbortSignal;
   /** An explicit bearer token instead of the stored session's. */
   token?: string;
 }
@@ -81,6 +82,7 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Pr
   if (opts.idempotencyKey !== undefined) headers['Idempotency-Key'] = opts.idempotencyKey;
 
   const init: RequestInit = { method: opts.method ?? 'GET', headers };
+  if (opts.signal) init.signal = opts.signal;
   if (opts.body !== undefined) init.body = JSON.stringify(opts.body);
 
   const res = await fetch(`${API_BASE}${API_V2}${path}`, init);

@@ -17,7 +17,7 @@ import { AccountDrawer } from './components/Account/AccountDrawer';
 import { TerminalDesktop } from './terminal/TerminalDesktop';
 import { TerminalPhone } from './terminal/TerminalPhone';
 import type { WebSocketMessage, Market, OrderRequest, UserOrder, ApiOrder, ExtendedConnectionStatus, BookDeltaMessage, TickerStatsMessage, TickersMessage, CandleData, CandleHistoryMessage, CandleUpdateMessage } from './types/market';
-import { loadMarkets, useMarketList } from './markets/marketStore';
+import { MarketsGate } from './markets/MarketsGate';
 import { decodeCandlesBody } from './api/marketFrames';
 import { mergeLiveCandle } from './utils/candles';
 import { formatRejectReason } from './utils/rejectReasons';
@@ -390,35 +390,10 @@ function MarketPage({ markets }: { markets: Market[] }) {
   );
 }
 
-const MARKETS_RETRY_MS = 3000;
-
-/** The trading page needs the market list (GET /api/v2/markets) before its
- *  first render: every panel is keyed to a market. Until the gateway answers
- *  only the page background shows; a refusal or a network error retries. */
-function MarketsGate() {
-  const { markets } = useMarketList();
-  useEffect(() => {
-    if (markets.length > 0) return;
-    let cancelled = false;
-    let timer: number | undefined;
-    const attempt = async () => {
-      const ok = await loadMarkets();
-      if (!cancelled && !ok) timer = window.setTimeout(attempt, MARKETS_RETRY_MS);
-    };
-    void attempt();
-    return () => {
-      cancelled = true;
-      if (timer !== undefined) window.clearTimeout(timer);
-    };
-  }, [markets.length]);
-  if (markets.length === 0) return null;
-  return <MarketPage markets={markets} />;
-}
-
 function App() {
   return (
     <Routes>
-      <Route path="/" element={<MarketsGate />} />
+      <Route path="/" element={<MarketsGate>{markets => <MarketPage markets={markets} />}</MarketsGate>} />
     </Routes>
   );
 }
