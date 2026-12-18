@@ -848,13 +848,13 @@ export function TradingLadder(props: TradingLadderProps) {
     phone && signedIn && staged && !staged.ticket && spendBalance
       ? {
           assetText: spendAsset!,
-          available: spendBalance.available,
+          available: Number(spendBalance.available),
           onPick: (pct: number) =>
             setSizeSel({
               marketId: market.id,
               size: sizeForPercent({
                 side: staged.side,
-                available: spendBalance.available,
+                available: Number(spendBalance.available),
                 percent: pct,
                 price: staged.price !== null ? String(staged.price) : '',
                 lastPrice: props.lastPrice,

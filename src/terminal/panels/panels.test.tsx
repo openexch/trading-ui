@@ -430,8 +430,8 @@ describe('FillsPanel', () => {
 describe('BalancesPanel', () => {
   it('shows available and locked per asset, no portfolio total', () => {
     balances.assets = [
-      { asset: 'USD', assetId: 1, available: 78214.4, locked: 1200, total: 79414.4 },
-      { asset: 'BTC', assetId: 2, available: 1.842, locked: 0.25, total: 2.092 },
+      { asset: 'USD', assetId: '1', available: '78214.4', locked: '1200', total: '79414.4' },
+      { asset: 'BTC', assetId: '2', available: '1.842', locked: '0.25', total: '2.092' },
     ];
     render(<BalancesPanel chrome={chrome()} signedIn onSignIn={() => {}} />);
     const usd = document.querySelector('[data-balance-row="USD"]')!;

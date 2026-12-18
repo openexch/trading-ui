@@ -103,23 +103,6 @@ function refusal(status: number, error: ApiErrorBody): string {
   return apiErrorText(error, status);
 }
 
-/** POST /api/v2/balances/{deposit,withdraw} for the caller's own balance.
- *  One Idempotency-Key per attempt. The route is the demo faucet; with the
- *  treasury lane off the gateway answers 404 FEATURE_DISABLED. */
-export async function transferFunds(kind: 'deposit' | 'withdraw', assetId: string, amount: number): Promise<ApiResponse> {
-  try {
-    const res = await apiRequest<{ available?: string }>(`/balances/${kind}`, {
-      method: 'POST',
-      idempotencyKey: newIdempotencyKey(),
-      body: { assetId, amount: toWireMoney(amount) },
-    });
-    if (res.ok) return { success: true, message: kind === 'deposit' ? 'Deposit successful' : 'Withdrawal successful' };
-    return { success: false, message: refusal(res.status, res.error) };
-  } catch (err) {
-    return { success: false, message: err instanceof Error ? err.message : 'Network error' };
-  }
-}
-
 export function useApi() {
   const [state, setState] = useState<ApiState>({ loading: false, error: null });
 
