@@ -29,10 +29,13 @@ invented number). It replaces the planned header engine rail.
 - **Motor panel** (the Engines side-slot panel): for each cluster (core,
   ME), each node's role, commit position and how far behind the leader it
   is, in bytes (no node reports a count of entries); the last
-  snapshot with each node's state hash and whether they match; the last
-  election; the bridge's position; each component's version and build
-  commit, linked to its public repository. A diverged hash is shown and
-  names the node.
+  snapshot with each node's state hash and whether they match (at which
+  position, when it is not the newest snapshot's; a snapshot without state
+  is a stub and never a match); the last election, with the previous
+  leader only when it is known; the bridge's position; each component's
+  version, when its build has one, and build commit, linked to its public
+  repository. A diverged hash is shown and names the node or replica. A
+  line keeps one row whatever it says.
 - **Order trail**: an own order opens its path (gateway, core accept and
   hold, forward, ME booked, ME matched, core settled), each step with its
   time, delta and position. The gateway step is this browser's own submit

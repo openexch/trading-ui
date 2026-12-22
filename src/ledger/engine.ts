@@ -35,6 +35,9 @@ export interface NodeSnapshot {
   /** 'matched' or 'diverged' against the cluster's majority; null with
    *  fewer than two hashes at the latest position. */
   agreement: string | null;
+  /** 'full', or 'stub' for a snapshot that holds no state (a core in shadow
+   *  mode); null when the engine does not say. */
+  kind: string | null;
 }
 
 export interface EngineNode {
@@ -67,7 +70,12 @@ export interface ClusterSnapshot {
   position: number | null;
   atMs: number | null;
   agreement: string | null;
+  /** The position the agreement speaks of: it can be older than `position`
+   *  where state images are written after the snapshot. */
+  comparedPosition: number | null;
   divergedNodes: number[];
+  /** Replica slots whose state image differs. */
+  divergedReplicas: number[];
 }
 
 export interface EngineCluster {
@@ -122,6 +130,12 @@ function text(v: unknown): string | null {
   return typeof v === 'string' && v.length > 0 ? v : null;
 }
 
+/** A version or commit; an engine built without one writes "unknown". */
+function stamp(v: unknown): string | null {
+  const t = text(v);
+  return t === 'unknown' ? null : t;
+}
+
 function bool(v: unknown): boolean | null {
   return typeof v === 'boolean' ? v : null;
 }
@@ -156,9 +170,10 @@ function node(raw: unknown): EngineNode | null {
       atMs: gatewayTimeOrNull(s.atUs),
       stateHash: text(s.stateHash),
       agreement: text(s.agreement),
+      kind: text(s.kind),
     },
-    version: text(o.version),
-    buildCommit: text(o.buildCommit),
+    version: stamp(o.version),
+    buildCommit: stamp(o.buildCommit),
     error: text(o.error),
   };
 }
@@ -185,7 +200,7 @@ export function emptyCluster(): EngineCluster {
     leaderId: null,
     nodes: [],
     lastElection: null,
-    snapshot: { position: null, atMs: null, agreement: null, divergedNodes: [] },
+    snapshot: { position: null, atMs: null, agreement: null, comparedPosition: null, divergedNodes: [], divergedReplicas: [] },
   };
 }
 
@@ -204,7 +219,9 @@ function cluster(raw: unknown): EngineCluster {
       position: int(s.position),
       atMs: gatewayTimeOrNull(s.atUs),
       agreement: text(s.agreement),
+      comparedPosition: int(s.comparedPosition),
       divergedNodes: ids(s.divergedNodes),
+      divergedReplicas: ids(s.divergedReplicas),
     },
   };
 }

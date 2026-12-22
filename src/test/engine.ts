@@ -27,3 +27,34 @@ export function engineFrame(over: { core?: object; matchingEngine?: object; brid
     bridge: { consumedJournalSeq: 880, meJournalSeq: 882, entriesBehind: 2, ...over.bridge },
   };
 }
+
+/** The same with a core in shadow mode, in its first term, from builds
+ *  without a version: member snapshots are stubs, node 1 and replica 0 wrote
+ *  the state images that are compared. */
+export function shadowEngineFrame(over: { snapshot?: object; lastElection?: object | null } = {}) {
+  const POSITION = 193_216_736;
+  const HASH = '12345678901234567890';
+  const node = (id: number, role: string, behindBytes: number, snapshot: object) => ({
+    id, role, live: true, recovery: 'ready', term: 0, commitPosition: 201_326_592 - behindBytes,
+    appliedPosition: 201_326_592 - behindBytes, behindBytes, entriesBehind: null,
+    snapshot: { position: POSITION, atUs: 3_000_000_000, stateHash: null, agreement: null, kind: 'stub', ...snapshot },
+    version: 'unknown', buildCommit: 'abcdef1234567', error: null,
+  });
+  return engineFrame({
+    core: {
+      term: 0, leaderId: 0,
+      nodes: [
+        node(0, 'leader', 0, {}),
+        node(1, 'follower', 288, { stateHash: HASH, agreement: 'matched' }),
+        node(2, 'follower', 0, {}),
+      ],
+      lastElection: over.lastElection === undefined
+        ? { atUs: 1_000_000, previousLeaderId: null, leaderId: 0, previousTerm: null, term: 0, durationMs: null, observedGapMs: null }
+        : over.lastElection,
+      snapshot: {
+        position: POSITION, atUs: 3_000_000_000, agreement: 'matched', comparedPosition: POSITION,
+        divergedNodes: [], divergedReplicas: [], ...over.snapshot,
+      },
+    },
+  });
+}
