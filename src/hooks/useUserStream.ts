@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EV, track } from '../analytics';
+import { apiRequest } from '../api/gateway';
 import { STREAM_WS_URL } from '../config';
 import type { ApiOrder, ConnectionStatus } from '../types/market';
 import { parseElectionFrame, parseEngineFrame } from '../ledger/engine';
@@ -31,12 +32,21 @@ interface UseUserStreamOptions {
   onElection?: (event: ElectionEvent) => void;
 }
 
-const MAX_RECONNECT_ATTEMPTS = 10;
+/** Attempts with a growing delay; after them the stream is retried at the
+ *  longest delay for as long as the session lasts. */
+const FAST_RECONNECT_ATTEMPTS = 10;
 const INITIAL_RECONNECT_DELAY = 1000;
 const MAX_RECONNECT_DELAY = 30000;
+/** Added to the longest delay, up to this share of it, so that clients cut
+ *  off together do not come back together. */
+const RECONNECT_JITTER = 0.25;
 const PING_INTERVAL = 30000;
 /** Close code of oe-stream when a slow client hits its queue bound. */
 const CLOSE_RESYNC = 4001;
+/** Close code of oe-stream, and its reasons that say the token itself is no
+ *  longer good (AUTH_TIMEOUT, the other one, is worth a retry). */
+const CLOSE_POLICY = 1008;
+const REFUSED_REASONS = ['UNAUTHORIZED', 'AUTH_REVOKED', 'AUTH_EXPIRED'];
 
 /** The user stream URL: VITE_STREAM_WS_URL as given (the full /ws/v2 URL),
  *  else same origin /ws/v2. Exported for tests. */
@@ -125,7 +135,6 @@ export function useUserStream({
 
   const disconnect = useCallback(() => {
     clearTimers();
-    reconnectAttemptRef.current = MAX_RECONNECT_ATTEMPTS; // prevent reconnect
     const ws = wsRef.current;
     if (ws) {
       wsRef.current = null;
@@ -235,12 +244,16 @@ export function useUserStream({
 
       ws.onclose = (event) => {
         setStatus('disconnected');
-        track(EV.socket_disconnected, {
-          socket: 'oms',
-          code: event.code,
-          clean: event.wasClean,
-          attempts: reconnectAttemptRef.current,
-        });
+        // Not for every slow retry: a long outage would send one per user
+        // every 30 s.
+        if (reconnectAttemptRef.current <= FAST_RECONNECT_ATTEMPTS) {
+          track(EV.socket_disconnected, {
+            socket: 'oms',
+            code: event.code,
+            clean: event.wasClean,
+            attempts: reconnectAttemptRef.current,
+          });
+        }
         clearTimers();
         if (wsRef.current !== ws) return; // superseded by a newer socket
         wsRef.current = null;
@@ -251,17 +264,35 @@ export function useUserStream({
           connect();
           return;
         }
-        if (reconnectAttemptRef.current < MAX_RECONNECT_ATTEMPTS) {
-          const delay = Math.min(
-            INITIAL_RECONNECT_DELAY * Math.pow(1.5, reconnectAttemptRef.current),
-            MAX_RECONNECT_DELAY
-          );
-          reconnectAttemptRef.current++;
-          reconnectTimeoutRef.current = window.setTimeout(connect, delay);
-        } else {
-          console.error('[stream] Max reconnection attempts reached');
+        const refused = () => {
+          console.error('[stream] The credential was refused: not reconnecting');
+          clearTimers();
           setStatus('error');
+        };
+        if (event.code === CLOSE_POLICY && REFUSED_REASONS.includes(event.reason)) {
+          refused();
+          return;
         }
+        const attempt = reconnectAttemptRef.current++;
+        if (attempt < FAST_RECONNECT_ATTEMPTS) {
+          const delay = Math.min(INITIAL_RECONNECT_DELAY * Math.pow(1.5, attempt), MAX_RECONNECT_DELAY);
+          reconnectTimeoutRef.current = window.setTimeout(connect, delay);
+          return;
+        }
+        // A browser does not say why a handshake failed: a stream that cannot
+        // check the token now (503) and a refused token (401) look the same.
+        // The retry is scheduled either way, and the same token is asked
+        // about over REST: only a 401 there stops it.
+        const retry = window.setTimeout(connect, MAX_RECONNECT_DELAY * (1 + RECONNECT_JITTER * Math.random()));
+        reconnectTimeoutRef.current = retry;
+        apiRequest('/auth/me', { token: tok }).then(
+          (res) => {
+            if (res.status === 401 && reconnectTimeoutRef.current === retry) refused();
+          },
+          () => {
+            /* network error: keep retrying */
+          }
+        );
       };
 
       ws.onerror = () => {
