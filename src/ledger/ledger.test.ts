@@ -9,7 +9,7 @@ import { parseTrailItem, readTrail, trailSteps } from './trail';
 import type { TrailItem } from './trail';
 import { apiError, asResponse } from '../test/wire';
 import type { Reply } from '../test/wire';
-import { engineFrame } from '../test/engine';
+import { engineFrame, shadowEngineFrame } from '../test/engine';
 
 describe('engine frame', () => {
   it('parses both clusters, the bridge and the last election', () => {
@@ -25,13 +25,20 @@ describe('engine frame', () => {
     expect(s.bridge).toEqual({ consumedJournalSeq: 880, meJournalSeq: 882, entriesBehind: 2 });
   });
 
+  it('an unstamped build has no version: "unknown" is not a value', () => {
+    const s = parseEngineFrame(shadowEngineFrame())!;
+    expect(s.core.nodes[0]).toMatchObject({ version: null, buildCommit: 'abcdef1234567' });
+    const raw = { type: 'engine', core: { nodes: [{ id: 0, version: '1.2.0', buildCommit: 'unknown' }] } };
+    expect(parseEngineFrame(raw)!.core.nodes[0]).toMatchObject({ version: '1.2.0', buildCommit: null });
+  });
+
   it('a missing or mistyped field is null, never a guess', () => {
     const raw = engineFrame({ core: { term: '4', leaderId: undefined, snapshot: 7 }, bridge: { entriesBehind: 1.5 } });
     const s = parseEngineFrame(raw)!;
     expect(s.core.term).toBeNull();
     expect(s.core.leaderId).toBeNull();
     expect(leaderOf(s.core)).toBeNull();
-    expect(s.core.snapshot).toEqual({ position: null, atMs: null, agreement: null, divergedNodes: [] });
+    expect(s.core.snapshot).toEqual({ position: null, atMs: null, agreement: null, comparedPosition: null, divergedNodes: [], divergedReplicas: [] });
     expect(s.bridge.entriesBehind).toBeNull();
     // A node row without an id is dropped (it could be anyone's).
     const t = parseEngineFrame(engineFrame({ core: { nodes: [{ role: 'leader' }] } }))!;

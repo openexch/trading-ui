@@ -12,7 +12,7 @@ import type { ElectionEvent } from '../ledger/engine';
 import { EMPTY_ENGINE } from '../ledger/engineStore';
 import type { EngineState } from '../ledger/engineStore';
 import { notifyOrderEvent } from '../ledger/orderEvents';
-import { engineFrame } from '../test/engine';
+import { engineFrame, shadowEngineFrame } from '../test/engine';
 import { apiError, asResponse } from '../test/wire';
 import type { Reply } from '../test/wire';
 import { TEST_MARKETS } from '../test/markets';
@@ -78,8 +78,8 @@ describe('engines panel', () => {
     // A node that did not answer: its role and its error code, never values.
     const down = container.querySelector('[data-engine-node="matchingEngine-2"]')!;
     expect(down.textContent).toContain('Unreachable (timeout)');
-    expect(container.querySelector('[data-engine-cluster="core"] [data-snapshot-agreement]')!.textContent).toContain('hashes match');
-    expect(container.querySelector('[data-engine-cluster="core"] [data-last-election]')!.textContent).toContain('term 3 → 4');
+    expect(container.querySelector('[data-engine-cluster="core"] [data-snapshot-agreement]')!.textContent).toBe('match');
+    expect(container.querySelector('[data-engine-cluster="core"] [data-last-election]')!.textContent).toContain('term 3→4');
     // No entries-behind column: only bytes are reported.
     expect(container.textContent).not.toMatch(/entries behind the leader/i);
     const bridge = container.querySelector('[data-engine-bridge]')!;
@@ -102,6 +102,69 @@ describe('engines panel', () => {
     );
     expect(container.querySelector('[data-engine-node="core-2"]')!.textContent).toContain('diverged');
     expect(container.querySelector('[data-engine-node="core-1"]')!.textContent).not.toContain('diverged');
+  });
+
+  const coreLine = (frame: object, line: 'snapshot-agreement' | 'last-election', now = 54 * 60_000 + 1_000) => {
+    const { container } = render(<EnginesPanel chrome={chrome} signedIn state={state({}, frame)} now={now} />);
+    const text = container.querySelector(`[data-engine-cluster="core"] [data-${line}]`)!.textContent;
+    cleanup();
+    return text;
+  };
+
+  it('a first election names its term and leader, without a previous one', () => {
+    expect(coreLine(shadowEngineFrame(), 'last-election')).toBe('term 0 · leader 0 · 54m ago');
+    expect(coreLine(shadowEngineFrame({ lastElection: null }), 'last-election')).toBe('–');
+    // With the previous leader known, both are named.
+    expect(coreLine(engineFrame(), 'last-election', 500)).toBe('term 3→4 · leader 2→0 · <1m ago · gap 1.2 s');
+  });
+
+  it('shadow mode: the compared state images match, at the position they are of', () => {
+    expect(coreLine(shadowEngineFrame(), 'snapshot-agreement')).toBe('match');
+    expect(coreLine(shadowEngineFrame({ snapshot: { comparedPosition: 188_000_000 } }), 'snapshot-agreement')).toBe(
+      'match at 188,000,000',
+    );
+    // Nothing compared yet: a dash, never a match.
+    expect(coreLine(shadowEngineFrame({ snapshot: { agreement: null, comparedPosition: null } }), 'snapshot-agreement')).toBe(
+      '–',
+    );
+  });
+
+  it('a diverged replica is named beside the nodes, and the line warns', () => {
+    const only = shadowEngineFrame({ snapshot: { agreement: 'diverged', divergedReplicas: [1] } });
+    const { container } = render(<EnginesPanel chrome={chrome} signedIn state={state({}, only)} now={0} />);
+    const line = container.querySelector('[data-engine-cluster="core"] [data-snapshot-agreement]')!;
+    expect(line.textContent).toContain('diverged: replica 1');
+    expect(line.className).toContain('text-sell');
+    cleanup();
+    const both = shadowEngineFrame({
+      snapshot: { agreement: 'diverged', comparedPosition: 188_000_000, divergedNodes: [1], divergedReplicas: [0] },
+    });
+    expect(coreLine(both, 'snapshot-agreement')).toContain('diverged: node 1, replica 0 at 188,000,000');
+  });
+
+  it('a stub snapshot and a build without a version say so without a dash', () => {
+    const { container } = render(<EnginesPanel chrome={chrome} signedIn state={state({}, shadowEngineFrame())} now={0} />);
+    const row = (id: number) => container.querySelector(`[data-engine-node="core-${id}"]`)!;
+    expect(row(0).querySelector('[data-state-hash]')!.textContent).toBe('stub snapshot');
+    expect(row(1).textContent).toContain('hash 1234…7890');
+    expect(row(0).querySelector('[data-version]')).toBeNull();
+    expect(row(0).textContent).toContain('build abcdef1');
+    expect(container.textContent).not.toContain('unknown');
+    // A build with a version keeps it.
+    expect(container.querySelector('[data-engine-node="matchingEngine-1"] [data-version]')!.textContent).toBe('v 1.0.0');
+  });
+
+  it('every line stays one row whatever it says, with the whole text in its title', () => {
+    const { container } = render(<EnginesPanel chrome={chrome} signedIn state={state({}, shadowEngineFrame())} now={0} />);
+    for (const line of container.querySelectorAll('[data-snapshot], [data-snapshot-agreement], [data-last-election]')) {
+      expect(line.className).toContain('truncate');
+      expect(line.getAttribute('title')).toBe(line.textContent);
+    }
+    for (const hash of container.querySelectorAll('[data-state-hash]')) {
+      const row = hash.closest('div')!;
+      expect(row.className).toContain('whitespace-nowrap');
+      expect(row.className).not.toContain('flex-wrap');
+    }
   });
 
   it('signed out: dashes and a note, never old or invented values', () => {

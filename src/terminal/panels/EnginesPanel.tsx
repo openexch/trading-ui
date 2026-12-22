@@ -7,9 +7,12 @@
  *   far it is behind the leader, in BYTES (log positions are bytes; no node
  *   reports a count of entries, so there is no entries column); the last
  *   snapshot with each node's state hash and whether the hashes match (a
- *   diverged hash is shown and names its node); the last election; each
- *   node's version and build commit, linked to the cluster's public
- *   repository.
+ *   diverged hash is shown and names its node or replica; the position is
+ *   named when the compared one is not the newest); the last election, its
+ *   previous leader only when known; each node's version (when its build has
+ *   one) and build commit, linked to the cluster's public repository.
+ * - Every line keeps one row whatever it says: a long text is cut and stays
+ *   whole in the line's title.
  * - Bridge: the journal sequence the core has consumed against the
  *   matching engine's journal head (journal sequence numbers, not log
  *   positions).
@@ -20,7 +23,7 @@
  *   invented one (DESIGN.md rule 14).
  */
 import { useEffect, useState } from 'react';
-import type { ClusterKey, EngineBridge, EngineCluster, EngineNode } from '../../ledger/engine';
+import type { ClusterKey, EngineBridge, EngineCluster, EngineNode, LastElection } from '../../ledger/engine';
 import { CLUSTER_NAME, commitUrl, emptyCluster } from '../../ledger/engine';
 import { useEngine, shownStatus } from '../../ledger/engineStore';
 import type { EngineState } from '../../ledger/engineStore';
@@ -59,6 +62,38 @@ const ROLE_WORD: Readonly<Record<string, string>> = {
 export function roleText(n: EngineNode): string {
   const role = n.role ? ROLE_WORD[n.role] : NONE;
   return n.error ? `${role === NONE ? 'Unknown' : role} (${n.error.replace(/_/g, ' ')})` : role;
+}
+
+/** The last election: from which term and leader to which, when that is
+ *  known; else the term and leader it made. */
+export function electionText(e: LastElection | null, now: number): string {
+  if (e === null) return NONE;
+  const parts =
+    e.previousTerm === null && e.previousLeaderId === null
+      ? [`term ${formatId(e.term)}`, `leader ${formatId(e.leaderId)}`]
+      : [
+          `term ${formatId(e.previousTerm)}→${formatId(e.term)}`,
+          `leader ${formatId(e.previousLeaderId)}→${formatId(e.leaderId)}`,
+        ];
+  parts.push(formatAgo(e.atMs, now));
+  if (e.observedGapMs !== null) parts.push(`gap ${formatDuration(e.observedGapMs)}`);
+  return parts.join(' · ');
+}
+
+/** Whether the state hashes agree, at which position when it is not the
+ *  newest snapshot's, and who differs. */
+export function agreementText(c: EngineCluster, divergedNodes: ReadonlySet<number>): string {
+  const s = c.snapshot;
+  const at = s.comparedPosition !== null && s.comparedPosition !== s.position ? ` at ${formatSeq(s.comparedPosition)}` : '';
+  const sorted = (ids: Iterable<number>) => [...ids].sort((a, b) => a - b);
+  const names = [
+    ...sorted(divergedNodes).map(id => `node ${id}`),
+    ...sorted(s.divergedReplicas).map(id => `replica ${id}`),
+  ];
+  if (s.agreement === 'diverged' || names.length > 0) {
+    return `diverged${names.length > 0 ? `: ${names.join(', ')}` : ''}${at}`;
+  }
+  return s.agreement === 'matched' ? `match${at}` : NONE;
 }
 
 function useNow(fixed?: number): number {
@@ -109,17 +144,26 @@ function NodeRow({ cluster, n, diverged }: { cluster: ClusterKey; n: EngineNode;
           {formatBytes(n.behindBytes)}
         </span>
       </div>
-      <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-[11px] text-muted">
-        <span title={n.snapshot.stateHash ? `State hash ${n.snapshot.stateHash}` : 'No state hash'}>
-          hash{' '}
-          <span data-state-hash className={diverged ? 'font-semibold text-sell' : 'text-text'}>
-            {shortHash(n.snapshot.stateHash)}
+      <div className="mt-0.5 flex items-baseline gap-x-2 whitespace-nowrap text-[11px] text-muted">
+        {n.snapshot.stateHash === null && n.snapshot.kind === 'stub' ? (
+          <span title="This node's snapshot holds no state: the state images written beside it are what is compared">
+            <span data-state-hash>stub snapshot</span>
+            {diverged && <span className="font-semibold text-sell"> diverged</span>}
           </span>
-          {diverged && <span className="text-sell"> diverged</span>}
-        </span>
-        <span>
-          v <span className="text-text">{n.version ?? NONE}</span>
-        </span>
+        ) : (
+          <span title={n.snapshot.stateHash ? `State hash ${n.snapshot.stateHash}` : 'No state hash'}>
+            hash{' '}
+            <span data-state-hash className={diverged ? 'font-semibold text-sell' : 'text-text'}>
+              {shortHash(n.snapshot.stateHash)}
+            </span>
+            {diverged && <span className="text-sell"> diverged</span>}
+          </span>
+        )}
+        {n.version !== null && (
+          <span data-version className="min-w-0 truncate" title={`Version ${n.version}`}>
+            v <span className="text-text">{n.version}</span>
+          </span>
+        )}
         <span>
           build <Commit cluster={cluster} sha={n.buildCommit} />
         </span>
@@ -131,14 +175,10 @@ function NodeRow({ cluster, n, diverged }: { cluster: ClusterKey; n: EngineNode;
 function ClusterBlock({ k, c, now }: { k: ClusterKey; c: EngineCluster; now: number }) {
   const diverged = new Set(c.snapshot.divergedNodes);
   for (const n of c.nodes) if (n.snapshot.agreement === 'diverged') diverged.add(n.id);
-  const divergedNames = [...diverged].sort((a, b) => a - b).map(id => `node ${id}`);
-  const agreement =
-    c.snapshot.agreement === 'diverged' || diverged.size > 0
-      ? `diverged: ${divergedNames.join(', ')}`
-      : c.snapshot.agreement === 'matched'
-        ? 'hashes match'
-        : NONE;
-  const e = c.lastElection;
+  const isDiverged = c.snapshot.agreement === 'diverged' || diverged.size > 0 || c.snapshot.divergedReplicas.length > 0;
+  const snapshot = `${formatSeq(c.snapshot.position)} · ${formatAgo(c.snapshot.atMs, now)}`;
+  const agreement = agreementText(c, diverged);
+  const election = electionText(c.lastElection, now);
   return (
     <section aria-label={CLUSTER_NAME[k]} data-engine-cluster={k}>
       <div className={`flex h-8 items-center justify-between px-4 ${HEADER_RULE}`}>
@@ -164,16 +204,20 @@ function ClusterBlock({ k, c, now }: { k: ClusterKey; c: EngineCluster; now: num
       )}
       <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 px-4 py-2 text-[12px]">
         <dt className="text-muted">Snapshot</dt>
-        <dd data-snapshot-agreement className={`m-0 truncate tabular-nums ${diverged.size > 0 ? 'font-semibold text-sell' : 'text-text'}`}>
-          {formatSeq(c.snapshot.position)} · {formatAgo(c.snapshot.atMs, now)} · {agreement}
+        <dd data-snapshot title={snapshot} className="m-0 truncate tabular-nums text-text">
+          {snapshot}
+        </dd>
+        <dt className="text-muted">State hashes</dt>
+        <dd
+          data-snapshot-agreement
+          title={agreement}
+          className={`m-0 truncate tabular-nums ${isDiverged ? 'font-semibold text-sell' : 'text-text'}`}
+        >
+          {agreement}
         </dd>
         <dt className="text-muted">Last election</dt>
-        <dd data-last-election className="m-0 truncate tabular-nums text-text">
-          {e === null
-            ? NONE
-            : `term ${formatId(e.previousTerm)} → ${formatId(e.term)} · leader ${formatId(e.previousLeaderId)} → ${formatId(
-                e.leaderId,
-              )} · ${formatAgo(e.atMs, now)}${e.observedGapMs !== null ? ` · gap ${formatDuration(e.observedGapMs)}` : ''}`}
+        <dd data-last-election title={election} className="m-0 truncate tabular-nums text-text">
+          {election}
         </dd>
       </dl>
     </section>
