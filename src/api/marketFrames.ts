@@ -6,12 +6,13 @@
  * nowhere else).
  *
  * "dec" is a decimal string with at most 8 fraction digits, "sdec" the same
- * with an optional leading '-' (the 24 h change fields), "num" a JSON number.
+ * with an optional leading '-' (the 24 h change fields), "num" a JSON number,
+ * "us" a time as an integer of epoch microseconds (decoded by api/time.ts).
  * A frame that breaks its schema is refused with the field named, for
  * example `price is not a decimal string`; the socket drops it and logs.
  */
 import { isDecimalString } from './decimal';
-import { msOfGatewayTime, secondsOfGatewayTime } from './time';
+import { isGatewayTime, parseGatewaySeconds, parseGatewayTime } from './time';
 import type {
   BookDeltaMessage,
   BookSnapshotMessage,
@@ -157,6 +158,7 @@ type Kind =
   | 'dec'
   | 'sdec'
   | 'num'
+  | 'us'
   | 'str'
   | 'true'
   | { enum: readonly string[] }
@@ -188,7 +190,7 @@ const TRADE = {
   quantity: 'dec',
   tradeCount: 'num',
   side: { enum: ['BUY', 'SELL'] },
-  timestamp: 'num',
+  timestamp: 'us',
   'journalSeq?': 'num',
 } as const satisfies SchemaOf<TradeWire>;
 const TICKER_ENTRY = {
@@ -199,10 +201,10 @@ const TICKER_ENTRY = {
   high24h: 'dec',
   low24h: 'dec',
   volume24h: 'dec',
-  timestamp: 'num',
+  timestamp: 'us',
 } as const satisfies SchemaOf<TickerEntryWire>;
 const CANDLE = {
-  time: 'num',
+  time: 'us',
   open: 'dec',
   high: 'dec',
   low: 'dec',
@@ -219,7 +221,7 @@ export const FRAME_SCHEMA = {
     bids: { arrayOf: LEVEL },
     asks: { arrayOf: LEVEL },
     bookVersion: 'num',
-    timestamp: 'num',
+    timestamp: 'us',
     'stale?': 'true',
   } satisfies SchemaOf<BookSnapshotWire>,
   BOOK_DELTA: {
@@ -230,19 +232,19 @@ export const FRAME_SCHEMA = {
     askVersion: 'num',
     bookVersion: 'num',
     fromVersion: 'num',
-    timestamp: 'num',
+    timestamp: 'us',
   } satisfies SchemaOf<BookDeltaWire>,
   TRADES_BATCH: {
     type: 'str',
     marketId: 'num',
     trades: { arrayOf: TRADE },
-    timestamp: 'num',
+    timestamp: 'us',
   } satisfies SchemaOf<TradesBatchWire>,
   TICKER_STATS: { type: 'str', ...TICKER_ENTRY } satisfies SchemaOf<TickerStatsWire>,
   TICKERS: {
     type: 'str',
     tickers: { arrayOf: TICKER_ENTRY },
-    timestamp: 'num',
+    timestamp: 'us',
   } satisfies SchemaOf<TickersWire>,
   CANDLE_HISTORY: {
     type: 'str',
@@ -257,7 +259,7 @@ export const FRAME_SCHEMA = {
     candle: { object: CANDLE },
   } satisfies SchemaOf<CandleUpdateWire>,
   SUBSCRIPTION_CONFIRMED: { type: 'str', status: 'str', marketId: 'num' } satisfies SchemaOf<SubscriptionConfirmedWire>,
-  PONG: { type: 'str', timestamp: 'num' } satisfies SchemaOf<PongWire>,
+  PONG: { type: 'str', timestamp: 'us' } satisfies SchemaOf<PongWire>,
   ERROR: { type: 'str', code: 'str', message: 'str', 'parts?': 'strings' } satisfies SchemaOf<ErrorWire>,
 } as const;
 
@@ -283,6 +285,8 @@ function check(value: unknown, kind: Kind, field: string): void {
     }
   } else if (kind === 'num') {
     if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`${field} is not a JSON number`);
+  } else if (kind === 'us') {
+    if (!isGatewayTime(value)) throw new Error(`${field} is not an integer of epoch microseconds`);
   } else if (kind === 'str') {
     if (typeof value !== 'string') throw new Error(`${field} is not a string`);
   } else if (kind === 'true') {
@@ -341,7 +345,7 @@ const n = Number;
 
 function candle(c: CandleWire): CandleData {
   return {
-    time: secondsOfGatewayTime(c.time),
+    time: parseGatewaySeconds(c.time, 'time'),
     open: n(c.open),
     high: n(c.high),
     low: n(c.low),
@@ -360,7 +364,7 @@ function ticker(t: TickerEntryWire) {
     high24h: n(t.high24h),
     low24h: n(t.low24h),
     volume24h: n(t.volume24h),
-    timestamp: msOfGatewayTime(t.timestamp),
+    timestamp: parseGatewayTime(t.timestamp, 'timestamp'),
   };
 }
 
@@ -377,7 +381,7 @@ export function decodeMarketFrame(raw: unknown): WebSocketMessage {
         bids: f.bids.map(level),
         asks: f.asks.map(level),
         bookVersion: f.bookVersion,
-        timestamp: msOfGatewayTime(f.timestamp),
+        timestamp: parseGatewayTime(f.timestamp, 'timestamp'),
       };
       if (f.stale) out.stale = true;
       return out;
@@ -398,7 +402,7 @@ export function decodeMarketFrame(raw: unknown): WebSocketMessage {
         askVersion: f.askVersion,
         bookVersion: f.bookVersion,
         fromVersion: f.fromVersion,
-        timestamp: msOfGatewayTime(f.timestamp),
+        timestamp: parseGatewayTime(f.timestamp, 'timestamp'),
       };
       return out;
     }
@@ -413,10 +417,10 @@ export function decodeMarketFrame(raw: unknown): WebSocketMessage {
           quantity: n(t.quantity),
           tradeCount: t.tradeCount,
           side: t.side,
-          timestamp: msOfGatewayTime(t.timestamp),
+          timestamp: parseGatewayTime(t.timestamp, 'timestamp'),
           journalSeq: Number.isInteger(t.journalSeq) ? t.journalSeq! : null,
         })),
-        timestamp: msOfGatewayTime(f.timestamp),
+        timestamp: parseGatewayTime(f.timestamp, 'timestamp'),
       };
       return out;
     }
@@ -426,7 +430,7 @@ export function decodeMarketFrame(raw: unknown): WebSocketMessage {
     }
     case 'TICKERS': {
       const f = raw as TickersWire;
-      const out: TickersMessage = { type: 'TICKERS', tickers: f.tickers.map(ticker), timestamp: msOfGatewayTime(f.timestamp) };
+      const out: TickersMessage = { type: 'TICKERS', tickers: f.tickers.map(ticker), timestamp: parseGatewayTime(f.timestamp, 'timestamp') };
       return out;
     }
     case 'CANDLE_HISTORY': {
@@ -455,7 +459,7 @@ export function decodeMarketFrame(raw: unknown): WebSocketMessage {
       return out;
     }
     case 'PONG': {
-      const out: PongMessage = { type: 'PONG', timestamp: msOfGatewayTime((raw as PongWire).timestamp) };
+      const out: PongMessage = { type: 'PONG', timestamp: parseGatewayTime((raw as PongWire).timestamp, 'timestamp') };
       return out;
     }
     case 'ERROR': {

@@ -4,7 +4,7 @@ import { EV, track } from '../analytics';
 import type { UserOrder, ApiOrder, OrderStatus, OrderType } from '../types/market';
 import { apiRequest } from '../api/gateway';
 import { marketIdFromApi } from '../api/marketId';
-import { msOfGatewayTime } from '../api/time';
+import { parseGatewayTime } from '../api/time';
 import { parseDecimal, parseOptionalDecimal } from '../api/decimal';
 import { marketSymbol } from '../markets/marketStore';
 
@@ -32,7 +32,7 @@ export function mapOrder(o: ApiOrder): UserOrder {
     remainingQuantity: parseDecimal(o.remainingQuantity, 'remainingQuantity'),
     filledQuantity: parseDecimal(o.filledQuantity, 'filledQuantity'),
     status: o.status as OrderStatus,
-    timestamp: msOfGatewayTime(o.createdAt),
+    timestamp: parseGatewayTime(o.createdAt, 'createdAt'),
   };
 }
 
@@ -67,14 +67,16 @@ export function useOrders(onRejected?: (order: ApiOrder) => void) {
     if (order.status === 'FILLED') {
       track(EV.order_filled, { market_id: order.marketId, side: order.side, order_type: order.type });
     }
-    if (TERMINAL.has(order.status)) markClosed(order.orderId);
+    if (TERMINAL.has(order.status)) {
+      markClosed(order.orderId);
+      setOrders(prev =>
+        prev.some(o => o.omsOrderId === order.orderId) ? prev.filter(o => o.omsOrderId !== order.orderId) : prev);
+      return;
+    }
+    // Mapped before the update: a malformed row throws into the socket's
+    // frame handler, which logs and drops it, not into the render.
+    const mapped = mapOrder(order);
     setOrders(prev => {
-      if (TERMINAL.has(order.status)) {
-        return prev.some(o => o.omsOrderId === order.orderId)
-          ? prev.filter(o => o.omsOrderId !== order.orderId)
-          : prev;
-      }
-      const mapped = mapOrder(order);
       const idx = prev.findIndex(o => o.omsOrderId === order.orderId);
       if (idx >= 0) {
         const next = [...prev];

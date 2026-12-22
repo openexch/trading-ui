@@ -20,7 +20,7 @@
  *   microseconds on the wire, kept here as `atMs` in epoch milliseconds.
  */
 
-import { msOfGatewayTime, msOfGatewayTimeOrNull } from '../api/time';
+import { gatewayTimeOrNull } from '../api/time';
 
 export type ClusterKey = 'core' | 'matchingEngine';
 export const CLUSTER_KEYS: readonly ClusterKey[] = ['core', 'matchingEngine'];
@@ -153,7 +153,7 @@ function node(raw: unknown): EngineNode | null {
     behindBytes: int(o.behindBytes),
     snapshot: {
       position: int(s.position),
-      atMs: msOfGatewayTimeOrNull(int(s.atUs)),
+      atMs: gatewayTimeOrNull(s.atUs),
       stateHash: text(s.stateHash),
       agreement: text(s.agreement),
     },
@@ -167,7 +167,7 @@ function lastElection(raw: unknown): LastElection | null {
   const o = obj(raw);
   if (!o) return null;
   return {
-    atMs: msOfGatewayTimeOrNull(int(o.atUs)),
+    atMs: gatewayTimeOrNull(o.atUs),
     previousLeaderId: int(o.previousLeaderId),
     leaderId: int(o.leaderId),
     previousTerm: int(o.previousTerm),
@@ -202,7 +202,7 @@ function cluster(raw: unknown): EngineCluster {
     lastElection: lastElection(o.lastElection),
     snapshot: {
       position: int(s.position),
-      atMs: msOfGatewayTimeOrNull(int(s.atUs)),
+      atMs: gatewayTimeOrNull(s.atUs),
       agreement: text(s.agreement),
       divergedNodes: ids(s.divergedNodes),
     },
@@ -232,12 +232,12 @@ export function parseElectionFrame(raw: unknown): ElectionEvent | null {
   if (!o || o.type !== 'election') return null;
   const c = o.cluster;
   const phase = o.phase;
-  const atUs = int(o.atUs);
-  if ((c !== 'core' && c !== 'matchingEngine') || (phase !== 'start' && phase !== 'end') || atUs === null) return null;
+  const atMs = gatewayTimeOrNull(o.atUs);
+  if ((c !== 'core' && c !== 'matchingEngine') || (phase !== 'start' && phase !== 'end') || atMs === null) return null;
   return {
     cluster: c,
     phase,
-    atMs: msOfGatewayTime(atUs),
+    atMs,
     previousTerm: int(o.previousTerm),
     previousLeaderId: int(o.previousLeaderId),
     term: int(o.term),

@@ -25,7 +25,7 @@
  */
 import { apiRequest } from '../api/gateway';
 import { isDecimalString } from '../api/decimal';
-import { msOfGatewayTimeOrNull } from '../api/time';
+import { gatewayTimeOrNull } from '../api/time';
 import { int } from './engine';
 import type { SubmitTime } from './orderEvents';
 
@@ -75,7 +75,7 @@ function me(raw: unknown): TrailMe | null {
     // An older gateway named this field logPosition; it is the ME's egress
     // sequence either way, and is never shown as a log position.
     egressSeq: int(o.egressSeq) ?? int(o.logPosition),
-    at: msOfGatewayTimeOrNull(int(o.at)),
+    at: gatewayTimeOrNull(o.at),
   };
 }
 
@@ -98,7 +98,7 @@ export function parseTrailItem(raw: unknown): TrailItem | null {
     lastPrice: money(o.lastPrice),
     lastQty: money(o.lastQty),
     holdRemaining: money(o.holdRemaining),
-    at: msOfGatewayTimeOrNull(int(o.at)),
+    at: gatewayTimeOrNull(o.at),
   };
 }
 

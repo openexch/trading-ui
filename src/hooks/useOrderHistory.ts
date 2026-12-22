@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ApiOrder } from '../types/market';
 import { marketIdFromApi } from '../api/marketId';
-import { msOfGatewayTime } from '../api/time';
+import { parseGatewayTime } from '../api/time';
 import { parseDecimal, parseOptionalDecimal } from '../api/decimal';
 import { readHistoryPage } from './historyPage';
 import { TERMINAL } from './useOrders';
@@ -44,8 +44,8 @@ export function mapHistoryOrder(o: ApiOrder): OrderHistoryEntry {
     stopPrice: parseOptionalDecimal(o.stopPrice, 'stopPrice') ?? 0,
     status: o.status,
     rejectReason: o.reason,
-    createdAtMs: msOfGatewayTime(o.createdAt),
-    updatedAtMs: msOfGatewayTime(o.updatedAt),
+    createdAtMs: parseGatewayTime(o.createdAt, 'createdAt'),
+    updatedAtMs: parseGatewayTime(o.updatedAt, 'updatedAt'),
   };
 }
 

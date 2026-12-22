@@ -121,6 +121,14 @@ describe('useOrders (v2)', () => {
     expect(onRejected).toHaveBeenCalledWith(expect.objectContaining({ reason: 'ME_PRICE_OFF_TICK' }));
   });
 
+  it('an order event with a malformed time is refused and leaves the list as it was', () => {
+    const { result } = renderHook(() => useOrders());
+    act(() => result.current.handleOrderEvent(order()));
+    const bad = order({ orderId: 'bad', createdAt: '1700000000123456' as unknown as number });
+    expect(() => act(() => result.current.handleOrderEvent(bad))).toThrow('createdAt is not an integer of epoch microseconds');
+    expect(result.current.openOrders).toHaveLength(1);
+  });
+
   it('seed reads GET /api/v2/orders, merges, and the stream entry wins on conflict', async () => {
     stubFetch([
       order({ orderId: 'seed-1', status: 'NEW', filledQuantity: '0' }),

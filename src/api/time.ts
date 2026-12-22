@@ -6,24 +6,37 @@
  * here, once, where each frame or row is decoded. A candle's `time` (also
  * epoch microseconds) becomes epoch seconds, the chart's unit. Durations
  * (`*Ms` fields, Retry-After) are not time points and keep their own units.
+ *
+ * The unit is the contract's, never inferred from the size of a number. A
+ * value that cannot be such an integer (a string, a fraction, a negative) is
+ * refused with its field named.
  */
 
-export const MICROS_PER_MILLI = 1000;
-export const MICROS_PER_SECOND = 1_000_000;
+const MICROS_PER_MILLI = 1000;
+const MICROS_PER_SECOND = 1_000_000;
 
-/** Epoch microseconds from the gateway as epoch milliseconds. The fraction is
- *  kept, so two events inside one millisecond still sort in order. */
-export function msOfGatewayTime(us: number): number {
-  return us / MICROS_PER_MILLI;
+/** True for a well-formed wire time: an exact, non-negative JSON integer. */
+export function isGatewayTime(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
-/** The same for an optional time; null stays null. */
-export function msOfGatewayTimeOrNull(us: number | null): number | null {
-  return us === null ? null : msOfGatewayTime(us);
+/** One wire time as epoch milliseconds. The microseconds stay as a fraction,
+ *  so two events inside one millisecond still sort in order. Throws
+ *  `<field> is not an integer of epoch microseconds`. */
+export function parseGatewayTime(value: unknown, field: string): number {
+  if (!isGatewayTime(value)) throw new Error(`${field} is not an integer of epoch microseconds`);
+  return value / MICROS_PER_MILLI;
 }
 
-/** Epoch microseconds from the gateway as whole epoch seconds (floored), the
- *  chart's time unit: a candle's bucket start. */
-export function secondsOfGatewayTime(us: number): number {
-  return Math.floor(us / MICROS_PER_SECOND);
+/** The same for display telemetry, where a missing or malformed value is
+ *  null and prints a dash. */
+export function gatewayTimeOrNull(value: unknown): number | null {
+  return isGatewayTime(value) ? value / MICROS_PER_MILLI : null;
+}
+
+/** One wire time as whole epoch seconds (floored), the chart's time unit: a
+ *  candle's bucket start. */
+export function parseGatewaySeconds(value: unknown, field: string): number {
+  if (!isGatewayTime(value)) throw new Error(`${field} is not an integer of epoch microseconds`);
+  return Math.floor(value / MICROS_PER_SECOND);
 }
