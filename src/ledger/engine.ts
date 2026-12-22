@@ -16,7 +16,11 @@
  *   position, in bytes; sampled from two processes, so it can read
  *   negative. There is no count of entries per node (entriesBehind is null).
  * - bridge: matching-engine journal sequence numbers, not log positions.
+ * - snapshot.atUs, lastElection.atUs, an election's atUs: epoch
+ *   microseconds on the wire, kept here as `atMs` in epoch milliseconds.
  */
+
+import { gatewayTimeOrNull } from '../api/time';
 
 export type ClusterKey = 'core' | 'matchingEngine';
 export const CLUSTER_KEYS: readonly ClusterKey[] = ['core', 'matchingEngine'];
@@ -149,7 +153,7 @@ function node(raw: unknown): EngineNode | null {
     behindBytes: int(o.behindBytes),
     snapshot: {
       position: int(s.position),
-      atMs: int(s.atMs),
+      atMs: gatewayTimeOrNull(s.atUs),
       stateHash: text(s.stateHash),
       agreement: text(s.agreement),
     },
@@ -163,7 +167,7 @@ function lastElection(raw: unknown): LastElection | null {
   const o = obj(raw);
   if (!o) return null;
   return {
-    atMs: int(o.atMs),
+    atMs: gatewayTimeOrNull(o.atUs),
     previousLeaderId: int(o.previousLeaderId),
     leaderId: int(o.leaderId),
     previousTerm: int(o.previousTerm),
@@ -198,7 +202,7 @@ function cluster(raw: unknown): EngineCluster {
     lastElection: lastElection(o.lastElection),
     snapshot: {
       position: int(s.position),
-      atMs: int(s.atMs),
+      atMs: gatewayTimeOrNull(s.atUs),
       agreement: text(s.agreement),
       divergedNodes: ids(s.divergedNodes),
     },
@@ -228,7 +232,7 @@ export function parseElectionFrame(raw: unknown): ElectionEvent | null {
   if (!o || o.type !== 'election') return null;
   const c = o.cluster;
   const phase = o.phase;
-  const atMs = int(o.atMs);
+  const atMs = gatewayTimeOrNull(o.atUs);
   if ((c !== 'core' && c !== 'matchingEngine') || (phase !== 'start' && phase !== 'end') || atMs === null) return null;
   return {
     cluster: c,

@@ -32,10 +32,10 @@ function state(over: Partial<EngineState> = {}, frame: object = engineFrame()): 
 }
 
 const coreStart = parseElectionFrame({
-  type: 'election', cluster: 'core', phase: 'start', atMs: 2_000, previousTerm: 3, previousLeaderId: 0, candidates: [1],
+  type: 'election', cluster: 'core', phase: 'start', atUs: 2_000_000, previousTerm: 3, previousLeaderId: 0, candidates: [1],
 })!;
 const coreEnd = parseElectionFrame({
-  type: 'election', cluster: 'core', phase: 'end', atMs: 3_000, previousTerm: 3, previousLeaderId: 0, term: 4, leaderId: 1, observedGapMs: 1200,
+  type: 'election', cluster: 'core', phase: 'end', atUs: 3_000_000, previousTerm: 3, previousLeaderId: 0, term: 4, leaderId: 1, observedGapMs: 1200,
 })!;
 
 afterEach(() => cleanup());
@@ -90,11 +90,11 @@ describe('engines panel', () => {
   it('a diverged hash is shown and names its node', () => {
     const frame = engineFrame({
       core: {
-        snapshot: { position: 4096, atMs: 1_000, agreement: 'diverged', divergedNodes: [2] },
+        snapshot: { position: 4096, atUs: 1_000_000, agreement: 'diverged', divergedNodes: [2] },
       },
     });
     (frame.core.nodes[2] as { snapshot: object }).snapshot = {
-      position: 4096, atMs: 1_000, stateHash: '999', agreement: 'diverged',
+      position: 4096, atUs: 1_000_000, stateHash: '999', agreement: 'diverged',
     };
     const { container } = render(<EnginesPanel chrome={chrome} signedIn state={state({}, frame)} now={2_000} />);
     expect(container.querySelector('[data-engine-cluster="core"] [data-snapshot-agreement]')!.textContent).toContain(

@@ -31,8 +31,8 @@ function order(over: Partial<ApiOrder> = {}): ApiOrder {
     meReason: null,
     meOrderId: '42',
     hold: { assetId: '0', amount: '50000' },
-    createdAt: 1000,
-    updatedAt: 1000,
+    createdAt: 1_700_000_000_123_456, // epoch microseconds on the wire
+    updatedAt: 1_700_000_000_123_456,
     ...over,
   };
 }
@@ -70,7 +70,7 @@ describe('useOrders (v2)', () => {
     expect(o.remainingQuantity).toBe(0.5);
     expect(o.filledQuantity).toBe(0);
     expect(o.market).toBe('BTC-USD');
-    expect(o.timestamp).toBe(1000);
+    expect(o.timestamp).toBe(1_700_000_000_123.456); // epoch ms, the microseconds kept
     expect(result.current.openOrders).toHaveLength(1);
   });
 
@@ -121,10 +121,18 @@ describe('useOrders (v2)', () => {
     expect(onRejected).toHaveBeenCalledWith(expect.objectContaining({ reason: 'ME_PRICE_OFF_TICK' }));
   });
 
+  it('an order event with a malformed time is refused and leaves the list as it was', () => {
+    const { result } = renderHook(() => useOrders());
+    act(() => result.current.handleOrderEvent(order()));
+    const bad = order({ orderId: 'bad', createdAt: '1700000000123456' as unknown as number });
+    expect(() => act(() => result.current.handleOrderEvent(bad))).toThrow('createdAt is not an integer of epoch microseconds');
+    expect(result.current.openOrders).toHaveLength(1);
+  });
+
   it('seed reads GET /api/v2/orders, merges, and the stream entry wins on conflict', async () => {
     stubFetch([
       order({ orderId: 'seed-1', status: 'NEW', filledQuantity: '0' }),
-      order({ orderId: 'seed-2', meOrderId: '43', createdAt: 900 }),
+      order({ orderId: 'seed-2', meOrderId: '43', createdAt: 1_699_999_999_000_000 }),
     ]);
     const { result } = renderHook(() => useOrders());
     act(() =>

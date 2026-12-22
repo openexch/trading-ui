@@ -3,7 +3,7 @@
  * Market frames against the UI's types (the UI half of the frame and REST
  * shape check). The golden files under src/test/golden/marketdata are
  * byte-exact copies of the market-data service's golden frames (gateway
- * repository, tests/golden/marketdata, commit c74f1ef): every one must parse
+ * repository, tests/golden/marketdata, commit b79d643). Every one must parse
  * with the UI's decoder, carry every field of its schema with its JSON type,
  * and give decimal strings for prices. The schema itself is tied to the wire
  * types at compile time (`satisfies` in marketFrames.ts) and checked here at
@@ -106,8 +106,8 @@ describe('market frames: golden files parse with the UI decoder', () => {
   it('TRADES_BATCH: one entry per trade, tradeId a decimal string, tradeCount 1', () => {
     const t = decodeMarketFrame(JSON.parse(golden('trades_batch_flush'))) as TradesBatchMessage;
     expect(t.trades).toEqual([
-      { tradeId: '105', price: 15002, quantity: 0.05, tradeCount: 1, side: 'BUY', timestamp: 1700000140000, journalSeq: null },
-      { tradeId: '106', price: 15003, quantity: 0.075, tradeCount: 1, side: 'SELL', timestamp: 1700000165000, journalSeq: null },
+      { tradeId: '105', price: 15002, quantity: 0.05, tradeCount: 1, side: 'BUY', timestamp: 1700000140000.999, journalSeq: 210 },
+      { tradeId: '106', price: 15003, quantity: 0.075, tradeCount: 1, side: 'SELL', timestamp: 1700000165000.999, journalSeq: 212 },
     ]);
   });
 
@@ -115,15 +115,13 @@ describe('market frames: golden files parse with the UI decoder', () => {
     const s = decodeMarketFrame(JSON.parse(golden('ticker_stats_initial'))) as TickerStatsMessage;
     expect(s).toEqual({
       type: 'TICKER_STATS', marketId: 3, lastPrice: 15000.5, priceChange: 0.5, priceChangePercent: 0.00333333,
-      high24h: 15001, low24h: 14999, volume24h: 18750.35, timestamp: 1700000130000,
+      high24h: 15001, low24h: 14999, volume24h: 18750.35, timestamp: 1700000130000.999,
     });
   });
 
   it('a ticker with trades but none in 24 h ("0" fields) still parses and keeps its last price', () => {
-    const raw = JSON.parse(golden('tickers_changed'));
-    Object.assign(raw.tickers[0], { priceChange: '0', priceChangePercent: '0', high24h: '0', low24h: '0', volume24h: '0' });
-    const d = decodeMarketFrame(raw);
-    expect(d.type === 'TICKERS' && d.tickers[0].lastPrice).toBe(15003);
+    const d = decodeMarketFrame(JSON.parse(golden('tickers_changed')));
+    expect(d.type === 'TICKERS' && d.tickers[0]).toMatchObject({ lastPrice: 20, high24h: 0, low24h: 0, volume24h: 0 });
   });
 
   it('a negative 24 h change parses (the change fields are signed)', () => {
@@ -134,11 +132,18 @@ describe('market frames: golden files parse with the UI decoder', () => {
     expect([d.priceChange, d.priceChangePercent]).toEqual([-3, -0.02]);
   });
 
-  it('candles: time in epoch seconds, OHLC and volume decimal strings', () => {
+  it('candles: time in epoch µs on the wire, epoch seconds decoded; OHLC and volume decimal strings', () => {
     const h = decodeMarketFrame(JSON.parse(golden('candle_history_1m')));
     expect(h.type === 'CANDLE_HISTORY' && h.candles[0]).toEqual({
       time: 1700000040, open: 15000, high: 15001, low: 15000, close: 15001, volume: 0.75, tradeCount: 2,
     });
+  });
+
+  it('a candle time inside a second floors to that second', () => {
+    const raw = JSON.parse(golden('candle_update_open'));
+    raw.candle.time = 1_700_000_100_999_999;
+    const d = decodeMarketFrame(raw);
+    expect(d.type === 'CANDLE_UPDATE' && d.candle.time).toBe(1_700_000_100);
   });
 
   it('GET /api/candles body: marketId is a JSON number, candles decode', () => {
