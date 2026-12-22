@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AuthProvider } from '../../auth/AuthContext';
 import { getSession, setSession } from '../../auth/session';
 import { amountError, isDemoLimit, transferFunds } from '../../api/demoTransfers';
@@ -16,12 +16,13 @@ const usd = { ...btc, assetId: '0', asset: 'USD', demoTransferMax: '92233720368.
 const drawer = () => render(<AuthProvider><BalancesProvider><AccountDrawer onClose={vi.fn()} /></BalancesProvider></AuthProvider>);
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 const input = () => screen.getByRole('textbox', { name: 'Demo amount' }) as HTMLInputElement;
+const result = () => within(screen.getByRole('region', { name: 'Demo funds' })).getByRole('status').textContent;
 const enter = (value: string) => fireEvent.change(input(), { target: { value } });
 const ack = (amount: string, assetId = '0') => ({ status: 200, body: { assetId, amount, available: '1', duplicate: false } });
 
 function setup(assets: unknown[], reply: () => Reply = () => ack('1')) {
   const transfers: RequestInit[] = [];
-  const balances = vi.fn(() => asResponse({ status: 200, body: { assets } }));
+  const balances = vi.fn((): Response | Promise<Response> => asResponse({ status: 200, body: { assets } }));
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
     if (url === '/api/v2/balances') return balances();
     if (/^\/api\/v2\/balances\/(deposit|withdraw)$/.test(url)) {
@@ -42,6 +43,98 @@ afterEach(() => {
   cleanup();
   setSession(null);
   vi.unstubAllGlobals();
+});
+
+/** One answer that waits until the test gives it. */
+function held() {
+  let give!: (reply: Reply) => void;
+  const answer = new Promise<Reply>(resolve => { give = resolve; });
+  return { response: () => answer.then(asResponse), give };
+}
+const balancesOf = (...assets: unknown[]): Reply => ({ status: 200, body: { assets } });
+
+it('keeps an amount typed the moment the field appears', async () => {
+  const first = held();
+  const { transfers, balances } = setup([usd]);
+  balances.mockImplementation(first.response);
+  drawer();
+  // Outside act, as in a browser: React commits the field first and runs its
+  // effects in a later task. The observer types between the two.
+  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  env.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    const typed = new Promise<void>(resolve => {
+      new MutationObserver((_, observer) => {
+        const field = document.querySelector<HTMLInputElement>('[aria-label="Demo amount"]');
+        if (!field) return;
+        observer.disconnect();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '1');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        resolve();
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    first.give(balancesOf(usd));
+    await typed;
+  } finally {
+    env.IS_REACT_ACT_ENVIRONMENT = true;
+  }
+  await act(async () => {});
+  expect(input().value).toBe('1');
+  expect(button('Deposit').disabled).toBe(false);
+  expect(transfers).toHaveLength(0);
+});
+
+it.each([
+  ['the balances', balancesOf({ ...usd, available: '2', total: '2' })],
+  ['a new limit', balancesOf({ ...usd, demoTransferMax: '5' })],
+  ['no more transfers', balancesOf({ ...usd, demoTransferMax: undefined })],
+  ['an error', { status: 503, body: apiError('CORE_UNAVAILABLE', 'internal') }],
+])('shows the result before and after the balances read that follows it answers with %s', async (_, reply) => {
+  const { transfers, balances } = setup([usd]);
+  drawer();
+  await screen.findByRole('textbox', { name: 'Demo amount' });
+  const next = held();
+  balances.mockImplementation(next.response);
+  enter('1');
+  fireEvent.click(button('Deposit'));
+  await screen.findByText('Demo deposit successful.');
+  expect(button('Deposit').disabled).toBe(true);
+  expect(input().disabled).toBe(true); // no second transfer until the read is back
+  await act(async () => next.give(reply));
+  expect(result()).toBe('Demo deposit successful.');
+  expect(screen.queryByRole('textbox', { name: 'Demo amount' })?.hasAttribute('disabled') ?? false).toBe(false);
+  expect(transfers).toHaveLength(1);
+});
+
+it.each(['before', 'after'])('a balances poll that answers %s the transfer does not lose the result', async order => {
+  const { balances } = setup([usd]);
+  const transfer = held();
+  const fetchNow = globalThis.fetch;
+  vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) =>
+    url.endsWith('/deposit') ? transfer.response() : fetchNow(url, init)));
+  const poll = vi.spyOn(globalThis, 'setInterval');
+  drawer();
+  await screen.findByRole('textbox', { name: 'Demo amount' });
+  const tick = poll.mock.calls.find(call => call[1] === 5000)![0] as () => void;
+  poll.mockRestore();
+  enter('1');
+  fireEvent.click(button('Deposit'));
+  expect(result()).toBe('Sending transfer…');
+  const old = held();
+  balances.mockImplementationOnce(old.response);
+  await act(async () => { tick(); });
+  const stale = balancesOf({ ...usd, available: '7', total: '7', demoTransferMax: '5' });
+  const shown = { ...usd, available: '9', total: '9' };
+  if (order === 'before') await act(async () => old.give(stale));
+  expect(result()).toBe('Sending transfer…');
+  balances.mockImplementation(() => asResponse(balancesOf(shown)));
+  await act(async () => transfer.give(ack('1')));
+  await screen.findByText('Demo deposit successful.');
+  if (order === 'after') await act(async () => old.give(stale));
+  // the read that followed the transfer is the one on screen
+  await screen.findByText(/^Max 92233720368/);
+  expect(screen.getAllByText('9.00')).toHaveLength(2);
+  expect(result()).toBe('Demo deposit successful.');
 });
 
 it('grants only canonical, positive, representable limits', () => {
