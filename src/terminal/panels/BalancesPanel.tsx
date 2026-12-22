@@ -6,6 +6,7 @@
  * its movements, each with its core log position); one at a time.
  */
 import { Fragment, useState } from 'react';
+import { formatBalance } from '../../api/decimal';
 import { useBalances } from '../../hooks/useBalances';
 import { BalanceLedger } from './BalanceLedger';
 import type { SlotChrome } from '../layout/SideColumn';
@@ -15,10 +16,6 @@ export interface BalancesPanelProps {
   chrome: SlotChrome;
   signedIn: boolean;
   onSignIn: () => void;
-}
-
-export function formatAmount(v: number): string {
-  return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 8 });
 }
 
 const ROW = 'grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)_minmax(0,1fr)] items-center gap-2 px-4';
@@ -44,7 +41,7 @@ export function BalancesPanel({ chrome, signedIn, onSignIn }: BalancesPanelProps
           <tbody>
             {assets.map(a => (
               <Fragment key={a.assetId}>
-                <tr data-balance-row={a.asset} className={`${ROW} h-[30px] border-b border-hairline`}>
+                <tr data-balance-row={a.asset} className={`${ROW} min-h-[30px] border-b border-hairline`}>
                   <th scope="row" className="truncate text-left font-semibold text-text-strong">
                     <button
                       type="button"
@@ -56,8 +53,8 @@ export function BalancesPanel({ chrome, signedIn, onSignIn }: BalancesPanelProps
                       {a.asset}
                     </button>
                   </th>
-                  <td className="truncate text-right text-text-strong">{formatAmount(a.available)}</td>
-                  <td className="truncate text-right text-muted">{formatAmount(a.locked)}</td>
+                  <td className="break-all text-right text-text-strong" data-ph-mask>{formatBalance(a.available)}</td>
+                  <td className="break-all text-right text-muted" data-ph-mask>{formatBalance(a.locked)}</td>
                 </tr>
                 {open === a.assetId && (
                   <tr className="block">

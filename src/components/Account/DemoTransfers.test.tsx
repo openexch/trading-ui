@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: Apache-2.0
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { AuthProvider } from '../../auth/AuthContext';
+import { getSession, setSession } from '../../auth/session';
+import { amountError, isDemoLimit, transferFunds } from '../../api/demoTransfers';
+import { BalancesProvider } from '../../hooks/useBalances';
+import { setMarketList } from '../../markets/marketStore';
+import { TEST_MARKET_LIST } from '../../test/markets';
+import { apiError, asResponse, type Reply } from '../../test/wire';
+import { AccountDrawer } from './AccountDrawer';
+
+const btc = { assetId: '1', asset: 'BTC', available: '0', locked: '0', total: '0', demoTransferMax: '0.00000001' };
+const usd = { ...btc, assetId: '0', asset: 'USD', demoTransferMax: '92233720368.54775807' };
+const drawer = () => render(<AuthProvider><BalancesProvider><AccountDrawer onClose={vi.fn()} /></BalancesProvider></AuthProvider>);
+const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+const input = () => screen.getByRole('textbox', { name: 'Demo amount' }) as HTMLInputElement;
+const enter = (value: string) => fireEvent.change(input(), { target: { value } });
+const ack = (amount: string, assetId = '0') => ({ status: 200, body: { assetId, amount, available: '1', duplicate: false } });
+
+function setup(assets: unknown[], reply: () => Reply = () => ack('1')) {
+  const transfers: RequestInit[] = [];
+  const balances = vi.fn(() => asResponse({ status: 200, body: { assets } }));
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+    if (url === '/api/v2/balances') return balances();
+    if (/^\/api\/v2\/balances\/(deposit|withdraw)$/.test(url)) {
+      transfers.push(init);
+      return asResponse(reply());
+    }
+    throw Error('unexpected request');
+  }));
+  return { transfers, balances };
+}
+
+beforeEach(() => {
+  setSession({ token: 'dev:1', userId: 1, username: 'dev' });
+  setMarketList(TEST_MARKET_LIST);
+});
+
+afterEach(() => {
+  cleanup();
+  setSession(null);
+  vi.unstubAllGlobals();
+});
+
+it('grants only canonical, positive, representable limits', () => {
+  for (const value of [null, undefined, 1, '1.0', '01', '0', '-1', '1e1', '1,000', ' 2', '1\n', '1.123456789', '92233720368.54775808']) {
+    expect(isDemoLimit(value)).toBe(false);
+  }
+  expect(isDemoLimit(usd.demoTransferMax)).toBe(true);
+  expect(isDemoLimit(btc.demoTransferMax)).toBe(true);
+  expect(amountError('92233720368.54775807', '92233720368.54775806')).toBeTruthy();
+});
+
+it('keeps the last digit of available, locked and total balances and accepts display scales zero to eight', async () => {
+  setMarketList({ ...TEST_MARKET_LIST, assets: [
+    { assetId: '0', code: 'USD', scale: 2 }, { assetId: '1', code: 'BTC', scale: 0 },
+    { assetId: '2', code: 'ETH', scale: 9 }, { assetId: '3', code: 'SOL', scale: 0.5 },
+  ] });
+  const { transfers } = setup([
+    { ...usd, available: '92233720368.54775806', locked: '0.00000001', total: '92233720368.54775807' },
+    btc, { ...btc, assetId: '2', asset: 'ETH' }, { ...btc, assetId: '3', asset: 'SOL' },
+  ], () => ack('0.00000001'));
+  drawer();
+  await screen.findByRole('textbox', { name: 'Demo amount' });
+  expect(screen.getByText('92,233,720,368.54775806')).toBeTruthy();
+  expect(screen.getByText('0.00000001')).toBeTruthy();
+  expect(screen.getByText('92,233,720,368.54775807')).toBeTruthy();
+  expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['USD', 'BTC']);
+  enter('0.00000001');
+  fireEvent.click(button('Withdraw'));
+  await screen.findByText('Demo withdrawal successful.');
+  expect(JSON.parse(String(transfers[0].body))).toEqual({ assetId: '0', amount: '0.00000001' });
+});
+
+it('shows only explicitly eligible, matching assets and sends the precise upper bound', async () => {
+  const { transfers } = setup([
+    btc, usd, { ...btc, assetId: '2', asset: 'ETH', demoTransferMax: undefined },
+    { ...btc, assetId: '3', asset: 'SOL', demoTransferMax: '1e8' },
+    { ...btc, assetId: '4', asset: 'DOGE' },
+  ], () => ack(usd.demoTransferMax));
+  drawer();
+  const select = await screen.findByRole('combobox', { name: 'Demo asset' }) as HTMLSelectElement;
+  expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['BTC', 'USD']);
+  expect(select.value).toBe('0');
+  expect(screen.getByText(/92233720368.54775807 USD per transfer/)).toBeTruthy();
+  for (const bad of ['', '0', '1e3', '-1', '0.000000001', '5.1z', '92233720368.54775808']) {
+    enter(bad);
+    expect(button('Deposit').disabled).toBe(true);
+    expect(button('Withdraw').disabled).toBe(true);
+  }
+  expect(transfers).toHaveLength(0);
+  enter(usd.demoTransferMax);
+  fireEvent.click(button('Deposit'));
+  await screen.findByText('Demo deposit successful.');
+  expect(transfers).toHaveLength(1);
+  expect(JSON.parse(String(transfers[0].body))).toEqual({ assetId: '0', amount: usd.demoTransferMax });
+  expect(transfers[0].headers).toMatchObject({ Authorization: 'Bearer dev:1', 'Idempotency-Key': expect.any(String) });
+  expect(input().value).toBe('');
+  enter('1');
+  fireEvent.change(select, { target: { value: '1' } });
+  expect(input().value).toBe('');
+  enter('0.00000002');
+  expect(button('Withdraw').disabled).toBe(true);
+  enter('0.00000001');
+  expect(button('Withdraw').disabled).toBe(false);
+});
+
+it('rechecks a revoked transfer without rendering diagnostics or retrying the POST', async () => {
+  const { transfers, balances } = setup([btc], () => {
+    balances.mockImplementation(() => asResponse({ status: 200, body: { assets: [{ ...btc, demoTransferMax: undefined }] } }));
+    return { status: 404, body: apiError('FEATURE_DISABLED', 'secret', null, 'GATEWAY_ALLOW_TREASURY_LANE') };
+  });
+  drawer();
+  await screen.findByRole('textbox', { name: 'Demo amount' });
+  const before = balances.mock.calls.length;
+  enter(btc.demoTransferMax);
+  fireEvent.click(button('Withdraw'));
+  await screen.findByText('Demo transfers are turned off.');
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull());
+  expect(balances.mock.calls.length).toBeGreaterThan(before);
+  expect(screen.queryByText(/GATEWAY_|secret/)).toBeNull();
+  expect(transfers).toHaveLength(1);
+});
+
+it('rejects stale credentials and out-of-range amounts before sending a request', async () => {
+  const { transfers } = setup([btc]);
+  const session = getSession()!;
+  expect((await transferFunds('deposit', session, btc, '2')).success).toBe(false);
+  localStorage.setItem('oe.session', JSON.stringify({ token: 'dev:2', userId: 2, username: 'new' }));
+  expect((await transferFunds('deposit', session, btc, btc.demoTransferMax)).success).toBe(false);
+  expect(getSession()?.userId).toBe(2);
+  expect((await transferFunds('deposit', session, btc, btc.demoTransferMax)).success).toBe(false);
+  expect(transfers).toHaveLength(0);
+});
+
+it.each([
+  () => ({ status: 504, body: apiError('OUTCOME_UNKNOWN', 'internal') }),
+  () => { throw Error('internal network diagnostics'); },
+  () => ack('1', '2'),
+  () => ack('0.00000001'),
+  () => ({ status: 200, body: null }),
+])('never promises success or repeats a transfer after an uncertain result', async reply => {
+  const { transfers } = setup([usd], reply);
+  drawer();
+  await screen.findByRole('textbox', { name: 'Demo amount' });
+  enter('1');
+  fireEvent.click(button('Deposit'));
+  await screen.findByText(/may have gone through/);
+  expect(document.body.textContent).not.toContain('internal');
+  expect(transfers).toHaveLength(1);
+  expect(input().value).toBe('');
+  expect(button('Deposit').disabled).toBe(true);
+});
+
+it('does not reuse a typed amount or a limit when signing into a different account', async () => {
+  const { balances } = setup([usd]);
+  drawer();
+  await screen.findByRole('textbox', { name: 'Demo amount' });
+  enter('1');
+  balances.mockImplementation(() => asResponse({ status: 401, body: apiError('NOT_AUTHENTICATED', 'internal') }));
+  await act(async () => setSession({ token: 'dev:2', userId: 2, username: 'new' }));
+  expect(screen.queryByRole('button', { name: 'Deposit' })).toBeNull();
+  expect(await screen.findByText(/Balances unavailable/)).toBeTruthy();
+  balances.mockImplementation(() => asResponse({ status: 200, body: { assets: [usd] } }));
+  await act(async () => setSession({ token: 'dev:3', userId: 3, username: 'third' }));
+  expect(input().value).toBe('');
+});

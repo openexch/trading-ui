@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Decimal strings on the wire, numbers in UI state.
+ * Decimal strings on the wire. Preserve exact amounts for balances and demo transfers.
  *
  * The v2 API and the market-data service send prices, quantities and volumes
  * as decimal strings with at most 8 fraction digits, no sign and no exponent
@@ -25,4 +25,19 @@ export function parseDecimal(value: unknown, field: string): number {
 /** Same, with `null` passed through (optional money fields of an Order). */
 export function parseOptionalDecimal(value: unknown, field: string): number | null {
   return value === null || value === undefined ? null : parseDecimal(value, field);
+}
+
+// Compare in 10^-8 units. A Number loses adjacent values near the upper bound.
+export function moneyUnits(value: unknown): bigint | null {
+  if (typeof value !== 'string' || value.length > 20 || !isDecimalString(value)) return null;
+  const [whole, fraction = ''] = value.split('.');
+  const n = BigInt(whole + fraction.padEnd(8, '0'));
+  return n <= 9223372036854775807n ? n : null;
+}
+
+/** Format validated balance text without passing through floating point. */
+export function formatBalance(value: string): string {
+  const [whole, fraction = ''] = value.split('.');
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return grouped + '.' + fraction.padEnd(2, '0');
 }
