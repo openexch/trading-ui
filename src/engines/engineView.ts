@@ -190,8 +190,15 @@ export function stateCheckText(v: ClusterView): string {
     const count = v.differs.nodes.length + v.differs.replicas.length;
     return `${who ? capital(who) : 'The nodes'} ${count === 1 ? 'differs' : 'differ'}${at}`;
   }
-  // A stub snapshot holds no state, so it cannot show that states match.
-  if (nodes.some(n => n.snapshot.kind === 'stub')) return 'Not checked: the snapshot holds no state';
+  // A node that restarted names no snapshot until it takes the next one.
+  if (snapshot.position === null && snapshot.atMs === null) {
+    return nodes.some(n => !isDown(n)) ? 'Waiting for the next snapshot' : NONE;
+  }
+  // A stub snapshot holds no state. What was compared then are state images
+  // written beside it, by two producers or more; the frame does not name them.
+  if (nodes.some(n => n.snapshot.kind === 'stub')) {
+    return snapshot.agreement === 'matched' ? `The states compared match${at}` : 'Not checked: the snapshot holds no state';
+  }
   const matched = nodes.filter(n => n.snapshot.stateHash !== null && n.snapshot.agreement === 'matched');
   if (snapshot.agreement !== 'matched' || matched.length < 2) return NONE;
   if (matched.length === nodes.length) {
