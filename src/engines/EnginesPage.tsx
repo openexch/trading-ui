@@ -114,10 +114,10 @@ function hashTitle(n: EngineNode | null, now: number): string | undefined {
   return `State hash ${stateHash}${from}`;
 }
 
-function NodeRows({ row, differs, phone, now }: { row: Row; differs: boolean; phone: boolean; now: number }) {
+function NodeRows({ row, differs, updating, phone, now }: { row: Row; differs: boolean; updating: boolean; phone: boolean; now: number }) {
   const n = row.node;
   const step = n && !isDown(n) ? stepOf(n) : null;
-  const role = step ? { word: STEP[step].word, ink: 'font-semibold text-caution' } : n?.role ? ROLE[n.role] : { word: NONE, ink: 'font-normal text-secondary' };
+  const role = updating ? { word: 'Updating', ink: 'font-semibold text-blue' } : step ? { word: STEP[step].word, ink: 'font-semibold text-caution' } : n?.role ? ROLE[n.role] : { word: NONE, ink: 'font-normal text-secondary' };
   const name = `Node ${row.id ?? NONE}`;
   // What the node itself has applied. A follower's commit position can be the
   // one its leader announced, which moves on while the node is catching up.
@@ -214,7 +214,7 @@ function NodeTable({ v, rows, phone, now }: { v: ClusterView; rows: Row[]; phone
         )}
       </thead>
       {rows.map((row, i) => (
-        <NodeRows key={row.id ?? `row-${i}`} row={row} differs={row.id !== null && differs.has(row.id)} phone={phone} now={now} />
+        <NodeRows key={row.id ?? `row-${i}`} row={row} differs={row.id !== null && differs.has(row.id)} updating={row.id !== null && row.id === v.updating} phone={phone} now={now} />
       ))}
     </table>
   );
@@ -301,6 +301,7 @@ function BridgeCard({ bridge, size, points, now, chart }: { bridge: EngineBridge
 const VERDICT_MARK: Readonly<Record<Tone, string>> = {
   ok: '',
   none: '',
+  update: 'bg-selected px-2 py-0.5 font-medium',
   warn: 'bg-attention px-2 py-0.5 font-medium',
   bad: 'bg-bad-bg px-2 py-0.5 font-semibold text-bad',
 };

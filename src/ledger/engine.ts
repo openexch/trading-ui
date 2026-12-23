@@ -89,6 +89,13 @@ export interface ClusterSnapshot {
   divergedReplicas: number[];
 }
 
+/** Said by whoever runs a planned update, never guessed from a node that is
+ *  away; the server drops it when it is not renewed. */
+export interface Maintenance {
+  /** The node worked on now; null between two nodes. */
+  nodeId: number | null;
+}
+
 export interface EngineCluster {
   configured: boolean | null;
   term: number | null;
@@ -96,6 +103,7 @@ export interface EngineCluster {
   nodes: EngineNode[];
   lastElection: LastElection | null;
   snapshot: ClusterSnapshot;
+  maintenance: Maintenance | null;
 }
 
 export interface EngineBridge {
@@ -233,6 +241,7 @@ export function emptyCluster(): EngineCluster {
     nodes: [],
     lastElection: null,
     snapshot: { position: null, atMs: null, agreement: null, comparedPosition: null, divergedNodes: [], divergedReplicas: [] },
+    maintenance: null,
   };
 }
 
@@ -240,6 +249,7 @@ function cluster(raw: unknown): EngineCluster {
   const o = obj(raw);
   if (!o) return emptyCluster();
   const s = obj(o.snapshot) ?? {};
+  const m = obj(o.maintenance);
   const nodes = Array.isArray(o.nodes) ? o.nodes.map(node).filter((n): n is EngineNode => n !== null) : [];
   return {
     configured: bool(o.configured),
@@ -255,6 +265,7 @@ function cluster(raw: unknown): EngineCluster {
       divergedNodes: ids(s.divergedNodes),
       divergedReplicas: ids(s.divergedReplicas),
     },
+    maintenance: m && { nodeId: int(m.nodeId) },
   };
 }
 
