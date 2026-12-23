@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /** An order in plain words: what it does, where it stands, its numbers. */
-import { formatRejectReason } from '../utils/rejectReasons';
+import { reasonWords } from '../words/refusals';
 import type { OrderStatus } from '../types/market';
 
 export const DASH = '–';
@@ -63,9 +63,9 @@ export function statusWords({ status, type, filled, trigger, reason }: StatusOf)
     case 'EXPIRED':
       return filled ? `Expired, ${filled} done` : 'Expired';
     case 'REJECTED':
-      return `Refused: ${formatRejectReason(reason)}`;
+      return `Refused: ${reasonWords(reason)}`;
     default:
-      return status;
+      return 'Not known';
   }
 }
 

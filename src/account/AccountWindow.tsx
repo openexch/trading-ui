@@ -12,9 +12,9 @@ import { useAuth } from '../auth/AuthContext';
 import type { AuthResult } from '../auth/AuthContext';
 import type { AccountWindowProps } from '../page/ports';
 import { Dialog } from '../ui';
-import { failureText } from './accountText';
-import type { AccountStep } from './accountText';
-import { openGuestAccount } from './guest';
+import { accountRefusal } from '../words/refusals';
+import type { AccountStep } from '../words/refusals';
+import { isOutcomeUnknown, openGuestAccount } from './guest';
 import { BODY, INPUT, LABEL, LINK, PRIMARY, WINDOW, WINDOW_TITLE } from './styles';
 
 const TITLE: Readonly<Record<AccountStep, string>> = {
@@ -63,7 +63,7 @@ export function AccountWindow({ start, size, onClose, onSignedIn }: AccountWindo
     setBusy(false);
     if (!result.ok) {
       track(EV.auth_failure, { mode: step, status: result.status ?? null, code: result.code ?? null });
-      setError(failureText(result, step));
+      setError(accountRefusal(result, step, isOutcomeUnknown(result)));
       return;
     }
     track(EV.auth_success, { mode: step });

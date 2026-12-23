@@ -237,17 +237,17 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
     expect(ok).toBe(true);
     expect(callsTo('POST', '/api/v2/auth/login')).toHaveLength(1);
     expect(getSession()?.token).toBe('tok-rotated');
-    // A refused login shows the gateway's text and stores nothing.
+    // A refused login gives its status and stores nothing.
     setSession(null);
     routes.unshift({
       match: c => c.url === '/api/v2/auth/login',
       reply: { status: 401, body: apiError('UNAUTHORIZED', 'invalid username or password') },
     });
-    let error: string | undefined;
+    let refused: unknown;
     await act(async () => {
-      error = (await result.current.login('alice_01', 'wrong')).error;
+      refused = await result.current.login('alice_01', 'wrong');
     });
-    expect(error).toBe('invalid username or password');
+    expect(refused).toMatchObject({ ok: false, status: 401, code: 'UNAUTHORIZED' });
     expect(getSession()).toBeNull();
   },
 
@@ -323,7 +323,7 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
       match: c => c.url === '/api/v2/balances/deposit',
       reply: { status: 422, body: apiError('REJECTED', 'above the faucet cap', null, 'at most 10000 of asset 0 per request') },
     });
-    expect((await transferFunds('deposit', getSession()!, asset, '99999')).message).toBe('Transfer refused. Check the current limit for this asset.');
+    expect((await transferFunds('deposit', getSession()!, asset, '99999')).message).toBe('This amount is over the limit. No money was moved. Enter a smaller amount.');
     // A new attempt is a new key.
     const keys = callsTo('POST', '/api/v2/balances/deposit').map(c => c.headers['Idempotency-Key']);
     expect(new Set(keys).size).toBe(2);
@@ -342,7 +342,7 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
       reply: { status: 422, body: apiError('REJECTED', 'rejected by the core', 'INSUFFICIENT_FUNDS') },
     });
     const refused = await transferFunds('withdraw', getSession()!, asset, '1000000000');
-    expect(refused).toEqual({ success: false, message: 'Insufficient available balance for this withdrawal.' });
+    expect(refused).toEqual({ success: false, message: 'Your free balance is too low. No money was moved. Enter a smaller amount.' });
   },
 
   async place() {
@@ -353,7 +353,7 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
       clientOrderId: '7a1d3c52-0f4e-4b8e-9c1a-2b3c4d5e6f70', idempotencyKey: '5b0e8f2a-3c1d-4e6f-9a7b-1c2d3e4f5a6b',
     };
     const place = async (o: NewOrder) => {
-      let r: ApiResponse = { success: false, message: '' };
+      let r: ApiResponse = { success: false };
       await act(async () => {
         r = await result.current.submitOrder(o);
       });
@@ -386,13 +386,13 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
     signIn();
     const { result } = renderHook(() => useApi());
     const cancel = async (id: string) => {
-      let r: Awaited<ReturnType<typeof result.current.cancelOrder>> = { success: false, message: '' };
+      let r: Awaited<ReturnType<typeof result.current.cancelOrder>> = { success: false };
       await act(async () => {
         r = await result.current.cancelOrder(id);
       });
       return r;
     };
-    expect(await cancel('1042')).toEqual({ success: true, message: 'Cancel sent' });
+    expect(await cancel('1042')).toEqual({ success: true });
     const [call] = callsTo('DELETE', '/api/v2/orders/1042');
     expect(call.body).toBeUndefined();
     expect(call.headers['Idempotency-Key']).toBeTruthy();
@@ -401,8 +401,8 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
       { match: c => c.url.endsWith('/orders/409'), reply: { status: 409, body: apiError('CONFLICT', 'conflict', 'NOT_OPEN') } },
       { match: c => c.url.endsWith('/orders/419'), reply: { status: 409, body: apiError('CONFLICT', 'conflict', 'AMEND_PENDING') } },
     );
-    expect(await cancel('404')).toMatchObject({ success: false, message: 'Order is no longer open', gone: true });
-    expect(await cancel('409')).toMatchObject({ success: false, message: 'Order is no longer open', gone: true });
+    expect(await cancel('404')).toMatchObject({ success: false, gone: true });
+    expect(await cancel('409')).toMatchObject({ success: false, gone: true });
     expect(await cancel('419')).toMatchObject({ success: false, gone: false });
   },
 

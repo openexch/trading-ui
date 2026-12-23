@@ -32,6 +32,8 @@ import type { OrderFields } from './plan';
 import type { OrderKind } from './orderKinds';
 import { further } from './result';
 import type { SentOrder } from './result';
+import { rawRefusal } from '../words/refusals';
+import type { Refusal } from '../words/refusals';
 import { readUndecided, saveUndecided, settledAs, settleUndecided, undecidedId, undecidedKey } from './undecidedOrder';
 
 /** The signal ends a request that must not reach the core any more. */
@@ -47,7 +49,7 @@ export interface Sending {
   /** The furthest state of the order that is known, whoever brought it. It
    *  outlives a sign-out, which the order stream's memory does not. */
   readonly found: OrderProgress | null;
-  readonly refusal: string;
+  readonly refusal: Refusal | null;
   /** Unknown only. Looked for long enough to say so. */
   readonly notFound: boolean;
   /** Unknown only. The key's window is known and still open. */
@@ -296,7 +298,7 @@ function newFlight(sent: SentOrder, pressedAt: number, owner: number, picked: bo
 
 function newSending(sent: SentOrder): Sending {
   return {
-    sent, phase: 'sending', settling: true, orderId: null, found: null, refusal: '',
+    sent, phase: 'sending', settling: true, orderId: null, found: null, refusal: null,
     notFound: false, canResend: false, expired: false, resending: false, untouched: true,
   };
 }
@@ -436,7 +438,7 @@ async function attempt(sender: Flight, submit: Submit, endMs?: number): Promise<
   try {
     res = await submit(sender.sent.order, post.signal);
   } catch {
-    res = { success: false, message: '', outcomeUnknown: true };
+    res = { success: false, outcomeUnknown: true };
   }
   clearTimeout(end);
   sender.attempts -= 1;
@@ -459,8 +461,8 @@ async function attempt(sender: Flight, submit: Submit, endMs?: number): Promise<
   if (isRefusal(res, sender) && (!f.resent || res.keyFinal === true)) {
     land(f);
     settleUndecided(f.owner, clientOrderId, null);
-    patch(f, { phase: 'refused', refusal: res.message, resending: false });
-    track(EV.order_rejected, { ...f.props, reason: res.message.slice(0, 120) });
+    patch(f, { phase: 'refused', refusal: res, resending: false });
+    track(EV.order_rejected, { ...f.props, reason: rawRefusal(res) });
     return;
   }
   if (state.sending?.phase === 'unknown') patch(f, { resending: false });

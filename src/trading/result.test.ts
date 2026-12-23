@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import type { OrderProgress } from '../page/ports';
 import type { OrderKind } from './orderKinds';
-import { acceptedText, asSentence, further, refusedText } from './result';
+import { acceptedText, further } from './result';
 import type { SentOrder } from './result';
 import { BTC } from './testMarket';
 
@@ -51,8 +51,10 @@ describe('result', () => {
   });
   it('a refusal after acceptance gives its reason', () => {
     expect(acceptedText(sent('postOnly', '46000'), progress({ status: 'REJECTED', reason: 'ME_REJECTED' })))
-      .toEqual(refusedText('the matching engine refused this order'));
-    expect(asSentence('too many orders')).toBe('Too many orders.');
+      .toEqual({
+        tone: 'bad',
+        lines: ['The order could not be placed', 'Nothing was taken from your balance.', 'Check the price and try again.'],
+      });
   });
 });
 

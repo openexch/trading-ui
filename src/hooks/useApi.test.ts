@@ -34,13 +34,20 @@ describe('submitOrder', () => {
     expect(toOrderBody({ ...ORDER, side: 'ASK', budget: undefined, stopPrice: '44000' })).toMatchObject({ side: 'SELL', stopPrice: '44000' });
   });
 
-  it('a refusal is definite, with its reason in words', async () => {
-    answer(422, refusal('REJECTED', 'PRICE_COLLAR', true));
-    expect(await api().submitOrder(ORDER)).toMatchObject({
-      success: false, status: 422, outcomeUnknown: false, keyFinal: true, message: 'the price moved too far from the market',
+  it('a refusal is definite, with its code and reason and none of its texts', async () => {
+    answer(422, { ...refusal('REJECTED', 'PRICE_COLLAR', true), error: 'server text', detail: 'server detail' });
+    const res = await api().submitOrder(ORDER);
+    expect(JSON.stringify(res)).not.toContain('server');
+    expect(res).toMatchObject({
+      success: false, status: 422, outcomeUnknown: false, keyFinal: true, code: 'REJECTED', reason: 'PRICE_COLLAR',
     });
     answer(503, refusal('CORE_UNAVAILABLE'));
     expect(await api().submitOrder(ORDER)).toMatchObject({ outcomeUnknown: false, coreUnavailable: true });
+    vi.stubGlobal('fetch', vi.fn(async () =>
+      new Response(JSON.stringify(refusal('RATE_LIMITED')), { status: 429, headers: { 'Retry-After': '6' } })));
+    expect(await api().submitOrder(ORDER)).toMatchObject({ outcomeUnknown: false, retryAfterMs: 6000 });
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    expect(await api().submitOrder(ORDER)).toEqual({ success: false, outcomeUnknown: true });
     answer(500, refusal('INTERNAL', 'HOLD_FAULT'));
     expect(await api().submitOrder(ORDER)).toMatchObject({ outcomeUnknown: false });
   });
@@ -79,7 +86,6 @@ describe('cancelOrder', () => {
     const res = await api().cancelOrder('1042');
     expect(res.success).toBe(true);
     expect(res.gone).toBeUndefined();
-    expect(res.message).not.toContain('cancelled');
   });
   it('is gone on 200 NOT_OPEN, 404 UNKNOWN_ORDER and 409 NOT_OPEN', async () => {
     answer(200, { orderId: '1042', status: 'NOT_OPEN' });

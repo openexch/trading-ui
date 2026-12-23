@@ -10,7 +10,7 @@ import { submitTimeOf } from '../ledger/orderEvents';
 import { trailSteps } from '../ledger/trail';
 import type { TrailStep } from '../ledger/trail';
 import { findMarket } from '../markets/marketStore';
-import { formatRejectReason } from '../utils/rejectReasons';
+import { reasonWords } from '../words/refusals';
 import { DASH, deltaText, timeWithMs } from './orderText';
 import type { OrderRow } from './rows';
 import { useOrderTrail } from './useOrderTrail';
@@ -33,7 +33,7 @@ export function OrderPath({ row, size }: { row: OrderRow; size: PageSize }) {
   const market = findMarket(row.marketId);
   const holds = row.side === 'BUY' ? market?.quoteAsset : market?.baseAsset;
   const steps = trailSteps(items ?? [], submitTimeOf(row.orderId), holds ?? null);
-  const notes = [row.status === 'REJECTED' ? `Refused: ${formatRejectReason(row.reason)}.` : null, note].filter(n => n !== null);
+  const notes = [row.status === 'REJECTED' ? `Refused: ${reasonWords(row.reason)}.` : null, note].filter(n => n !== null);
   const phone = size === 'phone';
 
   return (

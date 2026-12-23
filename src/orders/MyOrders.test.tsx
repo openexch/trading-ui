@@ -34,7 +34,7 @@ afterEach(() => {
 
 const at = (s: number) => 1_700_000_000_000_000 + s * 1_000_000;
 const order = (over: Partial<ApiOrder> = {}) => apiOrder({ createdAt: at(0), updatedAt: at(0), ...over });
-const ok: ApiResponse = { success: true, message: '' };
+const ok: ApiResponse = { success: true };
 
 function show(orders: ApiOrder[], over: Partial<MyOrdersProps> = {}) {
   const props: MyOrdersProps = {
@@ -154,7 +154,7 @@ describe('cancel', () => {
     await settle();
     fireEvent.click(cancelButton());
     routes.history = () => page([order({ status: 'FILLED', filledQuantity: '0.5' })]);
-    await give({ success: false, message: 'x', gone: true, status: 404 });
+    await give({ success: false, gone: true, status: 404 });
     expect(screen.getByRole('status').textContent).toBe('That order is no longer open.');
     expect(await screen.findByText('Done')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Cancel/ })).toBeNull();
@@ -165,15 +165,15 @@ describe('cancel', () => {
     const view = show([order()], { onCancel });
     await settle();
     fireEvent.click(cancelButton());
-    await give({ success: false, message: 'x', gone: true, status: 404 });
+    await give({ success: false, gone: true, status: 404 });
     expect(screen.queryByRole('button', { name: /^Cancel/ })).toBeNull();
     view.again({ orders: [mapOrder(order())] });
     expect(cancelButton()).toBeTruthy();
   });
 
   it.each([
-    { success: false, message: 'x', status: 504, outcomeUnknown: true },
-    { success: false, message: 'Failed to fetch' },
+    { success: false, status: 504, outcomeUnknown: true },
+    { success: false },
   ])('an unknown outcome says so and never claims a cancelled order', async answer => {
     const { onCancel, give } = held();
     show([order()], { onCancel });
@@ -189,8 +189,8 @@ describe('cancel', () => {
     show([order()], { onCancel });
     await settle();
     fireEvent.click(cancelButton());
-    await give({ success: false, message: 'too many requests', status: 429 });
-    expect(screen.getAllByText('Not cancelled: too many requests')).toHaveLength(2);
+    await give({ success: false, status: 429, code: 'RATE_LIMITED', retryAfterMs: 4000 });
+    expect(screen.getAllByText('Not cancelled: you are sending too fast. Try again in 4 seconds.')).toHaveLength(2);
     fireEvent.click(cancelButton());
     expect(onCancel).toHaveBeenCalledTimes(2);
   });

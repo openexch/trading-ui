@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { getSession, loadSession, type Session } from '../auth/session';
 import { moneyUnits } from './decimal';
-import { apiRequest, newIdempotencyKey } from './gateway';
+import { TRANSFER_NOT_SENT, TRANSFER_UNKNOWN, transferRefusal } from '../words/refusals';
+import { apiRequest, logRefusal, newIdempotencyKey } from './gateway';
 
 export function isAssetId(value: unknown): value is string {
   return typeof value === 'string' && /^(0|[1-9][0-9]{0,9})$/.test(value) && Number(value) <= 2147483647;
@@ -18,10 +19,7 @@ export function amountError(input: string, limit: string): string {
   return '';
 }
 
-const unknown = {
-  success: false,
-  message: 'This transfer may have gone through. Check your balance history before making another transfer.',
-};
+const unknown = { success: false, message: TRANSFER_UNKNOWN };
 
 interface TransferAsset {
   assetId: string;
@@ -37,7 +35,7 @@ export async function transferFunds(
   // Another tab may have signed out or switched the stored account.
   if (getSession() !== session || loadSession() !== session || !session.token || !isAssetId(assetId)
     || !isDemoLimit(demoTransferMax) || amountError(amount, demoTransferMax)) {
-    return { success: false, message: 'Check your session and the current transfer limit.' };
+    return { success: false, message: TRANSFER_NOT_SENT };
   }
   try {
     const res = await apiRequest<Record<string, unknown>>('/balances/' + kind, {
@@ -52,15 +50,11 @@ export async function transferFunds(
         || moneyUnits(ack.available) === null || typeof ack.duplicate !== 'boolean') return unknown;
       return { success: true, message: kind === 'deposit' ? 'Demo deposit successful.' : 'Demo withdrawal successful.' };
     }
+    logRefusal('transfer', res.status, res.error);
     const { code, reason } = res.error;
     if (code === 'OUTCOME_UNKNOWN' || res.status === 408 || res.status === 504) return unknown;
-    if (code === 'FEATURE_DISABLED') return { success: false, message: 'Demo transfers are turned off.' };
-    if (res.status === 401) return { success: false, message: 'Sign in again to use demo funds.' };
-    if (res.status === 429) return { success: false, message: 'Too many transfers. Please wait a moment.' };
-    if (reason === 'INSUFFICIENT_FUNDS') return { success: false, message: 'Insufficient available balance for this withdrawal.' };
-    if (res.status === 422) return { success: false, message: 'Transfer refused. Check the current limit for this asset.' };
     if (res.status >= 500 && code !== 'CORE_UNAVAILABLE') return unknown;
-    return { success: false, message: 'Transfer refused. Check your account and try again later.' };
+    return { success: false, message: transferRefusal({ status: res.status, code, reason, retryAfterMs: res.retryAfterMs }) };
   } catch {
     return unknown;
   }

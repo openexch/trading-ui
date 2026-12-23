@@ -46,10 +46,10 @@ afterEach(() => {
 
 it('reads the admission state again when an order meets a closed gate, and only then', async () => {
   const { result } = renderHook(() => useOrderFeed('t', true));
-  submitOrder.mockResolvedValueOnce({ success: false, message: 'closed', code: 'ADMISSION_CLOSED' });
+  submitOrder.mockResolvedValueOnce({ success: false, code: 'ADMISSION_CLOSED' });
   await act(async () => { await result.current.submit(order); });
   expect(refresh).toHaveBeenCalledTimes(1);
-  submitOrder.mockResolvedValueOnce({ success: false, message: 'no', code: 'REJECTED' });
+  submitOrder.mockResolvedValueOnce({ success: false, code: 'REJECTED' });
   await act(async () => { await result.current.submit(order); });
   expect(refresh).toHaveBeenCalledTimes(1);
   expect(result.current.openOrderId).toBeNull();
@@ -82,7 +82,7 @@ it('an accepted order opens and is read until its result is known, and the signa
   vi.useFakeTimers();
   const net = gateway();
   const { result } = renderHook(() => useOrderFeed('t', true));
-  submitOrder.mockResolvedValueOnce({ success: true, message: '', orderId: '7' });
+  submitOrder.mockResolvedValueOnce({ success: true, orderId: '7' });
   await send(result.current.submit);
   expect(submitOrder.mock.calls[0][1]).toBeInstanceOf(AbortSignal);
   expect(result.current.openOrderId).toBe('7');
@@ -95,7 +95,7 @@ it('also when a lookup found the order, whose answer was lost', async () => {
   vi.useFakeTimers();
   const net = gateway();
   const { result } = renderHook(() => useOrderFeed('t', true));
-  submitOrder.mockResolvedValueOnce({ success: false, message: '', outcomeUnknown: true });
+  submitOrder.mockResolvedValueOnce({ success: false, outcomeUnknown: true });
   await send(result.current.submit);
   net.holds(submitOrder.mock.calls[0][0].clientOrderId);
   await wait(1100);
@@ -116,7 +116,7 @@ it('an answer after the sign-out starts nothing until the same person is back', 
     rerender({ token });
   };
   session(null);
-  await act(async () => answer({ success: true, message: '', orderId: '7' }));
+  await act(async () => answer({ success: true, orderId: '7' }));
   await wait(20_000);
   expect(net.reads()).toBe(0);
   expect(result.current.openOrderId).toBeNull();
@@ -129,7 +129,7 @@ it('an answer after the sign-out starts nothing until the same person is back', 
 it('a new token of the same person goes on reading the order', async () => {
   vi.useFakeTimers();
   gateway();
-  submitOrder.mockResolvedValueOnce({ success: true, message: '', orderId: '7' });
+  submitOrder.mockResolvedValueOnce({ success: true, orderId: '7' });
   const { result, rerender } = renderHook(({ token }) => useOrderFeed(token, true), { initialProps: { token: 't' } });
   await send(result.current.submit);
   act(() => setSession({ token: 't2', userId: 1, username: 'u' }));
@@ -146,7 +146,7 @@ it('an answer in another session changes nothing there', async () => {
   const sent = result.current.submit(order);
   act(() => setSession({ token: 't2', userId: 2, username: 'v' }));
   rerender({ token: 't2' });
-  await act(async () => { answer({ success: false, message: 'closed', code: 'ADMISSION_CLOSED' }); await sent; });
+  await act(async () => { answer({ success: false, code: 'ADMISSION_CLOSED' }); await sent; });
   expect(refresh).not.toHaveBeenCalled();
   expect(result.current.openOrderId).toBeNull();
 });
@@ -156,12 +156,12 @@ it('keeps the row of an accepted cancel until its final frame, and drops one tha
   frame({ orderId: '7' });
   frame({ orderId: '8' });
   const row = (id: string) => result.current.orders.find((o: UserOrder) => o.omsOrderId === id);
-  cancelOrder.mockResolvedValueOnce({ success: true, message: '' });
+  cancelOrder.mockResolvedValueOnce({ success: true });
   await act(async () => { await result.current.cancel(row('7')!); });
   expect(row('7')).toBeTruthy();
   frame({ orderId: '7', status: 'CANCELLED' });
   expect(row('7')).toBeUndefined();
-  cancelOrder.mockResolvedValueOnce({ success: true, message: '', gone: true });
+  cancelOrder.mockResolvedValueOnce({ success: true, gone: true });
   await act(async () => { await result.current.cancel(row('8')!); });
   expect(row('8')).toBeUndefined();
 });

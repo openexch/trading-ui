@@ -8,7 +8,6 @@
  *    "detail": more text or null, "keyFinal": bool}
  */
 import { API_BASE, getAuthHeaders } from '../config';
-import { formatRejectReason } from '../utils/rejectReasons';
 
 /** The v2 REST prefix. */
 export const API_V2 = '/api/v2';
@@ -53,11 +52,10 @@ export function toApiError(raw: unknown): ApiErrorBody {
   };
 }
 
-/** One line for a refusal: the core's reason in words when the core decided,
- *  else the gateway's detail, else its error text, else the status. */
-export function apiErrorText(err: ApiErrorBody, status: number): string {
-  if (err.reason) return formatRejectReason(err.reason);
-  return err.detail ?? err.error ?? `Error ${status}`;
+/** A refusal in full, for whoever reads the console. The page says it in its
+ *  own words (words/refusals.ts). */
+export function logRefusal(what: string, status: number, err: ApiErrorBody): void {
+  console.warn(`[${what}] refused:`, status, err.code, err.reason, err.error, err.detail);
 }
 
 export interface RequestOptions {

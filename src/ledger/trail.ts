@@ -21,7 +21,7 @@
  * step's delta is the time since the previous step on the SAME clock. A value
  * the record does not carry is null and prints a dash.
  */
-import { apiRequest } from '../api/gateway';
+import { apiRequest, logRefusal } from '../api/gateway';
 import { formatBalance, isDecimalString } from '../api/decimal';
 import { gatewayTimeOrNull } from '../api/time';
 import { int } from './engine';
@@ -217,6 +217,7 @@ export type TrailRead =
     };
 
 const MAX_PAGES = 10;
+const UNREADABLE = 'The history cannot be read right now. Close this and open it again.';
 /** A 503 whose Retry-After is at most this is the projection catching up. */
 const LAG_RETRY_MAX_MS = 5000;
 
@@ -233,7 +234,8 @@ export async function readTrail(orderId: string): Promise<TrailRead> {
         `/orders/${encodeURIComponent(orderId)}/trail?${q.toString()}`,
       );
     } catch (e) {
-      return { ok: false, kind: 'error', text: e instanceof Error ? e.message : 'Network error', retryAfterMs: null };
+      console.warn('[history] no answer:', e);
+      return { ok: false, kind: 'error', text: UNREADABLE, retryAfterMs: null };
     }
     if (!res.ok) {
       const retry = res.retryAfterMs ?? null;
@@ -241,10 +243,11 @@ export async function readTrail(orderId: string): Promise<TrailRead> {
         const lag = retry === null || retry <= LAG_RETRY_MAX_MS;
         return lag
           ? { ok: false, kind: 'pending', text: 'Not in the history yet.', retryAfterMs: retry ?? 1000 }
-          : { ok: false, kind: 'unavailable', text: 'The history is not available.', retryAfterMs: retry };
+          : { ok: false, kind: 'unavailable', text: UNREADABLE, retryAfterMs: retry };
       }
       if (res.status === 404) return { ok: false, kind: 'gone', text: 'No history for this order.', retryAfterMs: null };
-      return { ok: false, kind: 'error', text: res.error.error ?? `Error ${res.status}`, retryAfterMs: retry };
+      logRefusal('history', res.status, res.error);
+      return { ok: false, kind: 'error', text: UNREADABLE, retryAfterMs: retry };
     }
     const body = res.body;
     if (Array.isArray(body?.items)) {

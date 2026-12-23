@@ -33,7 +33,7 @@ afterEach(() => {
 
 describe('press', () => {
   it('refuses a second one before, during and just after the answer', async () => {
-    const submit = answers({ success: true, message: '', orderId: '7' });
+    const submit = answers({ success: true, orderId: '7' });
     expect(press(ORDER, submit)).toBe(true);
     expect(press(ORDER, submit)).toBe(false);
     await vi.advanceTimersByTimeAsync(100);
@@ -46,11 +46,11 @@ describe('press', () => {
 
   it('only a definite answer is a refusal', async () => {
     const cases: [ApiResponse | Error, string][] = [
-      [{ success: false, message: 'no', status: 422 }, 'refused'],
-      [{ success: false, message: 'no', notSent: true }, 'refused'],
-      [{ success: false, message: 'no', status: 504, outcomeUnknown: true }, 'unknown'],
-      [{ success: false, message: 'no' }, 'unknown'],
-      [{ success: true, message: 'no order id' }, 'unknown'],
+      [{ success: false, status: 422 }, 'refused'],
+      [{ success: false, notSent: true }, 'refused'],
+      [{ success: false, status: 504, outcomeUnknown: true }, 'unknown'],
+      [{ success: false }, 'unknown'],
+      [{ success: true }, 'unknown'],
       [new Error('thrown'), 'unknown'],
     ];
     for (const [answer, phase] of cases) {
@@ -65,7 +65,7 @@ describe('press', () => {
 
 describe('an order without an answer', () => {
   it('stays closed to new orders, early repeats and an early confirmation', async () => {
-    const submit = answers({ success: false, message: '', outcomeUnknown: true });
+    const submit = answers({ success: false, outcomeUnknown: true });
     press(ORDER, submit);
     await vi.advanceTimersByTimeAsync(20_000);
     expect(press(ORDER, submit)).toBe(false);
@@ -114,7 +114,7 @@ describe('a reload', () => {
     press(ORDER, first);
     await vi.advanceTimersByTimeAsync(300);
     reload();
-    const again = answers({ success: true, message: '', orderId: '7' });
+    const again = answers({ success: true, orderId: '7' });
     expect(getFormState().sending?.phase).toBe('unknown');
     expect(press(ORDER, again)).toBe(false);
     expect(resend(again)).toBe(false);
@@ -141,7 +141,7 @@ describe('a reload', () => {
   });
 
   it('forgets an order once it is decided', async () => {
-    for (const r of [{ success: true, message: '', orderId: '7' }, { success: false, message: 'no', status: 422 }]) {
+    for (const r of [{ success: true, orderId: '7' }, { success: false, status: 422 }]) {
       press(ORDER, answers(r));
       await vi.advanceTimersByTimeAsync(1500);
       reload();
@@ -159,7 +159,7 @@ describe('a reload', () => {
     expect(getFormState().sending?.phase).toBe('unknown');
     setSession(user(2));
     expect(getFormState().sending).toBeNull();
-    expect(press(ORDER, answers({ success: true, message: '', orderId: '8' }))).toBe(true);
+    expect(press(ORDER, answers({ success: true, orderId: '8' }))).toBe(true);
     await vi.advanceTimersByTimeAsync(2000);
     expect(localStorage.getItem(KEY)).toBe(entry);
     setSession(user(1));
@@ -168,7 +168,7 @@ describe('a reload', () => {
   });
 
   it('an answer that lands while somebody else is signed in: a refusal settles, an accepted order waits for its owner', async () => {
-    for (const [r, left] of [[{ success: false, message: 'no', status: 422 }, false], [{ success: true, message: '', orderId: '7' }, true]] as const) {
+    for (const [r, left] of [[{ success: false, status: 422 }, false], [{ success: true, orderId: '7' }, true]] as const) {
       setSession(user(1));
       let answer!: (r: ApiResponse) => void;
       expect(press(ORDER, () => new Promise(ok => { answer = ok; }))).toBe(true);
@@ -185,7 +185,7 @@ describe('a reload', () => {
     press(ORDER, () => new Promise(ok => { answer = ok; }));
     setSession(user(2));
     setSession(user(1));
-    answer({ success: true, message: '', orderId: '7' });
+    answer({ success: true, orderId: '7' });
     await vi.advanceTimersByTimeAsync(0);
     expect(getFormState().sending).toMatchObject({ phase: 'accepted', orderId: '7' });
   });
@@ -277,7 +277,7 @@ describe('another tab', () => {
     press(ORDER, () => new Promise(ok => { answer = ok; }));
     const entry = localStorage.getItem(KEY)!;
     other(JSON.stringify({ ...JSON.parse(entry), resent: true }));
-    answer({ success: false, message: 'busy', status: 429 });
+    answer({ success: false, status: 429 });
     await vi.advanceTimersByTimeAsync(0);
     expect(getFormState().sending?.phase).toBe('unknown');
     expect(localStorage.getItem(KEY)).not.toBeNull();
@@ -286,7 +286,7 @@ describe('another tab', () => {
   it('a repeat is not sent when a newer order is written down', async () => {
     const newer = entryOfOther();
     lists();
-    press(ORDER, answers({ success: false, message: '', outcomeUnknown: true }));
+    press(ORDER, answers({ success: false, outcomeUnknown: true }));
     await vi.advanceTimersByTimeAsync(31_000);
     localStorage.setItem(KEY, newer);
     const submit = vi.fn((_: NewOrder) => never());
@@ -300,7 +300,7 @@ describe('another tab', () => {
     let answer!: (r: ApiResponse) => void;
     press(ORDER, () => new Promise(ok => { answer = ok; }));
     localStorage.setItem(KEY, newer);
-    answer({ success: true, message: '', orderId: '7' });
+    answer({ success: true, orderId: '7' });
     await vi.advanceTimersByTimeAsync(0);
     expect(getFormState().sending?.phase).toBe('accepted');
     expect(localStorage.getItem(KEY)).toBe(newer);
@@ -345,7 +345,7 @@ describe('another tab', () => {
 });
 
 describe('the window of a key', () => {
-  const lost = answers({ success: false, message: '', outcomeUnknown: true });
+  const lost = answers({ success: false, outcomeUnknown: true });
   let failing = false;
   const online = (windowMs: number) => vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url.endsWith('/status')) return new Response(JSON.stringify({ idempotencyWindowMs: windowMs }));
@@ -424,7 +424,7 @@ describe('the window of a key', () => {
 describe('an accepted order', () => {
   it('is its owner\'s only, and its result never goes back', async () => {
     const report = { orderId: '7', clientOrderId: null, reason: null, averagePrice: null };
-    press(ORDER, answers({ success: true, message: '', orderId: '7' }));
+    press(ORDER, answers({ success: true, orderId: '7' }));
     await vi.advanceTimersByTimeAsync(0);
     expect(acceptedOrder()).toEqual({ orderId: '7', kind: 'now' });
     orderProgressed({ ...report, status: 'FILLED', filledQuantity: '0.0022', filledQuote: '99' });
