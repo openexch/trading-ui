@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { CLUSTER_KEYS, CLUSTER_NAME } from '../ledger/engine';
 import type { ClusterKey, EngineBridge, EngineNode } from '../ledger/engine';
 import { shownStatus, useEngine } from '../ledger/engineStore';
+import { CountUp } from './CountUp';
 import { NONE, formatAgo, formatSeq, shortHash } from '../ledger/format';
 import type { PageSize } from '../page/ports';
 import {
@@ -134,7 +135,7 @@ function NodeRows({ row, differs, phone, now }: { row: Row; differs: boolean; ph
             {hash}
           </td>
           <td title={`${position}, ${behind} behind`} className="truncate pt-1 pr-2 text-right leading-[18px]">
-            {position}
+            <CountUp value={n?.commitPosition ?? null} />
             <span className="block text-[13px] text-secondary">{behind} behind</span>
           </td>
         </tr>
@@ -146,7 +147,7 @@ function NodeRows({ row, differs, phone, now }: { row: Row; differs: boolean; ph
           <td title={error} className={`truncate pt-1 ${role.ink}`}>
             {role.word}
           </td>
-          <td className="truncate pt-1">{position}</td>
+          <td className="truncate pt-1"><CountUp value={n?.commitPosition ?? null} /></td>
           <td className="truncate pt-1">{behind}</td>
           <td title={hashTitle(n, now)} className={`truncate pt-1 ${hashInk}`}>
             {hash}
@@ -238,7 +239,7 @@ function ClusterCard({ v, rows, phone, now, points, chart }: { v: ClusterView; r
       <p className="m-0 text-sm text-secondary">{WHAT[v.key]}</p>
       <div className={`my-3.5 grid gap-x-4 gap-y-2 ${phone ? 'grid-cols-2' : 'grid-cols-[1.4fr_1fr_.6fr]'}`}>
         <div className={phone ? 'col-span-2' : 'min-w-0'}>
-          <Big label="Log position, bytes">{formatSeq(v.position)}</Big>
+          <Big label="Log position, bytes"><CountUp value={v.position} /></Big>
         </div>
         <Big label="Leader" tone={leaderless ? 'text-caution' : ''}>
           {leaderBig(v)}
@@ -278,8 +279,8 @@ function BridgeCard({ bridge, size, points, now, chart }: { bridge: EngineBridge
           The matching engine writes every trade to a journal. The core reads it and moves the money.
         </p>
       </div>
-      <Big label="Written, entries">{formatSeq(bridge?.meJournalSeq ?? null)}</Big>
-      <Big label="Read by the core">{formatSeq(bridge?.consumedJournalSeq ?? null)}</Big>
+      <Big label="Written, entries"><CountUp value={bridge?.meJournalSeq ?? null} /></Big>
+      <Big label="Read by the core"><CountUp value={bridge?.consumedJournalSeq ?? null} /></Big>
       <Big label="Still to read">{formatSeq(distance(bridge?.entriesBehind ?? null))}</Big>
       {size === 'huge' && chart > 0 && (
         <div className="mt-auto">

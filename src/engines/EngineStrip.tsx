@@ -11,7 +11,8 @@ import { Link } from 'react-router';
 import { CLUSTER_KEYS, CLUSTER_NAME } from '../ledger/engine';
 import { shownStatus, useEngine } from '../ledger/engineStore';
 import type { EngineState } from '../ledger/engineStore';
-import { NONE, formatSeq } from '../ledger/format';
+import { NONE } from '../ledger/format';
+import { CountUp } from './CountUp';
 import type { PageSize } from '../page/ports';
 import { clusterView } from './engineView';
 import type { ClusterView, Tone } from './engineView';
@@ -51,7 +52,7 @@ function Cluster({ v }: { v: ClusterView }) {
       </span>
       <span className={`inline-block w-[62px] overflow-hidden max-[910px]:hidden ${upTone}`}>{upText(v)}</span>
       <span className="max-[1460px]:hidden">log</span>
-      <span className="inline-block w-[104px] overflow-hidden text-right text-ink max-[1460px]:hidden">{formatSeq(v.position)}</span>
+      <span className="inline-block w-[104px] overflow-hidden text-right text-ink max-[1460px]:hidden"><CountUp value={v.position} /></span>
     </span>
   );
 }

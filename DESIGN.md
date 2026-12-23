@@ -47,6 +47,7 @@ One tree of elements in four arrangements. The widths are in
 - Text is 14 px, 13 px for what stands beside it; 16 px is for a typed number
   and a title. Chosen buttons are medium, only prices, titles and the main
   button are semibold.
+- A log position counts up to its new value and never past it.
 - **The form never changes size.** It needs 648 px. The chart and the lists
   take what a higher window has to give. A lower window scrolls; nothing
   covers anything.
