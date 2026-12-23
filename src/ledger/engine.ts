@@ -11,7 +11,8 @@
  *
  * Units, as the gateway's API document defines them:
  * - commitPosition, appliedPosition, snapshot.position: cluster log
- *   positions, in bytes.
+ *   positions, in bytes. A follower's commitPosition is the larger of its own
+ *   and the one its leader announced; appliedPosition is always its own.
  * - behindBytes: the leader's commit position minus the node's applied
  *   position, in bytes; sampled from two processes, so it can read
  *   negative. There is no count of entries per node (entriesBehind is null).
@@ -154,6 +155,12 @@ function ids(v: unknown): number[] {
   return Array.isArray(v) ? v.map(int).filter((x): x is number => x !== null) : [];
 }
 
+/** A log position; an engine that does not know it writes -1. */
+function logPosition(v: unknown): number | null {
+  const n = int(v);
+  return n !== null && n >= 0 ? n : null;
+}
+
 /** A count of something a machine has: a whole number above zero. */
 function amount(v: unknown): number | null {
   const n = int(v);
@@ -186,9 +193,10 @@ function node(raw: unknown): EngineNode | null {
     live: bool(o.live),
     recovery: text(o.recovery),
     term: int(o.term),
-    commitPosition: int(o.commitPosition),
-    appliedPosition: int(o.appliedPosition),
-    behindBytes: int(o.behindBytes),
+    commitPosition: logPosition(o.commitPosition),
+    appliedPosition: logPosition(o.appliedPosition),
+    // A distance from an unknown position is not a distance.
+    behindBytes: logPosition(o.appliedPosition) === null ? null : int(o.behindBytes),
     snapshot: {
       position: int(s.position),
       atMs: gatewayTimeOrNull(s.atUs),
