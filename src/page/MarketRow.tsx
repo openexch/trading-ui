@@ -5,6 +5,7 @@
  * the same place, so it can appear without moving anything.
  */
 import { useCallback, useRef, useState } from 'react';
+import { AssetLogo } from '../markets/AssetLogo';
 import { EngineStrip } from '../engines/EngineStrip';
 import type { Market, MarketStats } from '../types/market';
 import type { TickerMap } from '../utils/tickers';
@@ -47,11 +48,12 @@ export function MarketRow({ size, market, markets, stats, tickers, block, notice
         aria-expanded={open}
         aria-label={`Market ${market.symbol}. Change market`}
         onClick={() => setOpen(o => !o)}
-        className={`relative flex h-9 flex-none items-center gap-2 rounded-md border border-edge bg-surface text-[16px] font-semibold transition-colors hover:border-secondary hover:bg-tint ${
+        className={`relative flex h-9 flex-none items-center gap-2 rounded-md border border-edge bg-surface text-[14px] font-semibold transition-colors hover:border-secondary hover:bg-tint ${
           // The phone's button is drawn 36 high; the touch area is not.
           phone ? 'px-2.5 after:absolute after:-inset-y-1 after:inset-x-0' : 'px-3'
         }`}
       >
+        <AssetLogo code={market.baseAsset} />
         {market.symbol}
         <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden className="text-secondary">
           <path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" />
@@ -75,7 +77,7 @@ export function MarketRow({ size, market, markets, stats, tickers, block, notice
     </>
   );
   const price = (
-    <span className={`text-[22px] leading-9 font-semibold ${block?.kind === 'offline' && !block.brief ? 'text-secondary' : ''}`}>
+    <span className={`text-[20px] leading-9 font-semibold ${block?.kind === 'offline' && !block.brief ? 'text-secondary' : ''}`}>
       {priceText(priced?.lastPrice, market)}
     </span>
   );

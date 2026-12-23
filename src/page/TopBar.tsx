@@ -18,7 +18,7 @@ export interface TopBarProps {
 }
 
 const page = ({ isActive }: { isActive: boolean }) =>
-  `flex h-9 items-center no-underline ${isActive ? 'font-semibold text-ink' : 'text-secondary hover:text-ink'}`;
+  `flex h-9 items-center no-underline ${isActive ? 'font-medium text-ink' : 'text-secondary hover:text-ink'}`;
 
 export function TopBar({ size, onEngines, openOrders, onOpenAccount }: TopBarProps) {
   if (size === 'phone') {
@@ -37,7 +37,7 @@ export function TopBar({ size, onEngines, openOrders, onOpenAccount }: TopBarPro
   }
   return (
     <header className="flex h-14 flex-none items-center gap-7 border-b border-rule bg-surface px-4">
-      <div className="flex items-center gap-2.5 text-[17px] font-semibold whitespace-nowrap">
+      <div className="flex items-center gap-2.5 text-[16px] font-semibold whitespace-nowrap">
         <LogoMark size={26} />
         Open Exchange
       </div>

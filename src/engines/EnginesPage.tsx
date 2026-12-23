@@ -78,7 +78,7 @@ function Big({ label, tone = '', children }: { label: string; tone?: string; chi
   return (
     <div className="min-w-0">
       <div className="text-sm text-secondary">{label}</div>
-      <div className={`truncate text-[28px] leading-[38px] font-semibold tabular-nums ${tone}`}>{children}</div>
+      <div className={`truncate text-[24px] leading-[38px] font-semibold tabular-nums ${tone}`}>{children}</div>
     </div>
   );
 }
@@ -231,7 +231,7 @@ function ClusterCard({ v, rows, phone, now, points, chart }: { v: ClusterView; r
     <section aria-labelledby={`engine-${v.key}`} data-cluster={v.key} data-tone={v.tone} className={`${CARD} ${phone ? 'px-4' : 'px-5'}`}>
       <div className="flex items-center gap-2">
         <span aria-hidden="true" className={`size-2 flex-none rounded-full ${DOT[v.tone]}`} />
-        <h2 id={`engine-${v.key}`} className="m-0 text-lg leading-7 font-semibold">
+        <h2 id={`engine-${v.key}`} className="m-0 text-base leading-7 font-semibold">
           {CLUSTER_NAME[v.key]}
         </h2>
       </div>
@@ -271,7 +271,7 @@ function BridgeCard({ bridge, size, points, now, chart }: { bridge: EngineBridge
       }`}
     >
       <div>
-        <h2 id="engine-bridge" className="m-0 text-lg leading-7 font-semibold">
+        <h2 id="engine-bridge" className="m-0 text-base leading-7 font-semibold">
           From matching to balances
         </h2>
         <p className="m-0 text-sm text-secondary">
@@ -331,7 +331,7 @@ export function EnginesPage({ size, height }: { size: PageSize; height: number }
     <div className="bg-page pb-4 text-ink">
       {phone ? (
         <div className="px-4 py-3">
-          <h1 className="m-0 text-lg leading-7 font-semibold">Engines</h1>
+          <h1 className="m-0 text-base leading-7 font-semibold">Engines</h1>
           {sentence}
           <p data-small className="mt-1 mb-0 h-5 truncate text-sm text-secondary">
             {small}
@@ -339,7 +339,7 @@ export function EnginesPage({ size, height }: { size: PageSize; height: number }
         </div>
       ) : (
         <div className="flex h-14 items-center gap-5 px-4">
-          <h1 className="m-0 text-[22px] leading-7 font-semibold">Engines</h1>
+          <h1 className="m-0 text-[20px] leading-7 font-semibold">Engines</h1>
           {sentence}
           <span className="flex-1" />
           <p data-small className="m-0 flex-none text-sm text-secondary">

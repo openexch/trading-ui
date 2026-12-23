@@ -255,7 +255,7 @@ export function TradePage({ window: win, markets, signedIn, orderFeed, tab, onTa
                 onTab(t.tab);
               }}
               className={`-mt-px h-15 flex-1 border-t-2 text-[14px] ${
-                t.tab === tab ? 'border-blue font-semibold' : 'border-transparent font-medium text-secondary hover:text-ink'
+                t.tab === tab ? 'border-blue font-medium' : 'border-transparent font-medium text-secondary hover:text-ink'
               }`}
             >
               {t.label}
@@ -279,7 +279,7 @@ function ListTab({ on, onSelect, children }: { on: boolean; onSelect: () => void
       aria-selected={on}
       onClick={onSelect}
       className={`relative h-10 border-b-2 text-[14px] after:absolute after:-inset-x-2 after:-inset-y-0.5 ${
-        on ? 'border-blue font-semibold' : 'border-transparent font-medium text-secondary hover:text-ink'
+        on ? 'border-blue font-medium' : 'border-transparent font-medium text-secondary hover:text-ink'
       }`}
     >
       {children}

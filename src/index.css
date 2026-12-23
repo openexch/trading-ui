@@ -58,9 +58,17 @@
     cursor: pointer;
   }
 
+  /* A thin line, dark enough to be seen on white. */
   :focus-visible {
-    outline: 2px solid var(--color-blue);
-    outline-offset: 2px;
+    outline: 1.5px solid color-mix(in srgb, var(--color-blue) 75%, white);
+    outline-offset: 1px;
+  }
+
+  /* A field in hand: its own border turns blue, with a soft edge. */
+  input:focus-visible {
+    outline: 1px solid var(--color-blue);
+    outline-offset: -1px;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue) 14%, transparent);
   }
 
   /* No spinners: a number changes only when somebody types it. */

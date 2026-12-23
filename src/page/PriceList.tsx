@@ -52,7 +52,7 @@ export function PriceList({ market, orderBook, lastPrice, rows, amountDecimals, 
       </div>
       <Side {...side} kind="sell" title="People selling" empty="Nobody is selling right now" levels={asks} />
       <div className="flex h-11 items-center justify-between bg-tint px-2">
-        <span className="text-[18px] font-semibold">{priceText(lastPrice, market)}</span>
+        <span className="text-[16px] font-semibold">{priceText(lastPrice, market)}</span>
         <span className="text-[13px] text-secondary">{gapText(orderBook, market)}</span>
       </div>
       <Side {...side} kind="buy" title="People buying" empty="Nobody is buying right now" levels={bids} />

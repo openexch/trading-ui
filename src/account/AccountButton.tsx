@@ -64,7 +64,7 @@ export function AccountButton({ size, openOrders, onOpenAccount }: AccountButton
         className={
           phone
             ? phoneLink
-            : 'h-9 w-44 flex-none rounded-md border border-edge bg-surface text-[14px] font-semibold text-ink hover:bg-tint'
+            : 'h-9 w-44 flex-none rounded-md border border-edge bg-surface text-[14px] font-medium text-ink hover:bg-tint'
         }
       >
         My account
@@ -79,7 +79,7 @@ export function AccountButton({ size, openOrders, onOpenAccount }: AccountButton
         ignoreRefs={[button]}
         className={phone ? 'left-0! w-screen max-w-none! rounded-none! border-x-0' : 'w-80'}
       >
-        <div className="truncate text-[16px] leading-6 font-semibold" data-ph-mask>{session.username}</div>
+        <div className="truncate text-[14px] leading-6 font-semibold" data-ph-mask>{session.username}</div>
         <p className="m-0 min-h-10 text-[14px] leading-5 text-secondary">
           {session.guest
             ? 'This account lives in this browser only. If you clear the browser data, it is gone.'
@@ -116,13 +116,13 @@ export function AccountButton({ size, openOrders, onOpenAccount }: AccountButton
         returnFocusRef={button}
       >
         <div className={BODY}>
-          <p className="m-0 text-[16px] leading-6">
+          <p className="m-0 text-[14px] leading-6">
             {session.guest
               ? 'It has no password, so you cannot come back to it. Its demo money goes with it.'
               : 'You can sign in again from any device.'}
           </p>
           {/* An order can end while this is open. */}
-          <p className="m-0 min-h-12 text-[16px] leading-6">{left}</p>
+          <p className="m-0 min-h-12 text-[14px] leading-6">{left}</p>
           <div className="flex gap-2">
             <button ref={stay} type="button" onClick={close} className={`${PRIMARY} flex-1`}>Stay</button>
             <button type="button" aria-disabled={leaving} onClick={() => void leave()} className={`${DANGER} flex-1`}>

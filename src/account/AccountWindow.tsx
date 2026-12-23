@@ -115,7 +115,7 @@ export function AccountWindow({ start, size, onClose, onSignedIn }: AccountWindo
     >
       {step === 'guest' ? (
         <div className={BODY}>
-          <p className="m-0 text-[16px] leading-6">
+          <p className="m-0 text-[14px] leading-6">
             We open an account for this browser. No e-mail and no password. The money is not real.
           </p>
           {failure}
@@ -135,7 +135,7 @@ export function AccountWindow({ start, size, onClose, onSignedIn }: AccountWindo
       ) : (
         <form onSubmit={submit} noValidate className={BODY}>
           {step === 'own' && (
-            <p className="m-0 text-[16px] leading-6">
+            <p className="m-0 text-[14px] leading-6">
               You get demo money to trade with. It is not real, and we do not ask for an e-mail.
             </p>
           )}

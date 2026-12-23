@@ -104,7 +104,7 @@ export function DemoTransfers({ session }: { session: Session }) {
               type="button"
               onClick={() => transfer('withdraw')}
               disabled={blocked}
-              className="h-11 flex-1 rounded-md border border-edge bg-surface px-4 text-[16px] font-semibold text-ink hover:bg-tint disabled:cursor-not-allowed disabled:opacity-60"
+              className="h-11 flex-1 rounded-md border border-edge bg-surface px-4 text-[14px] font-semibold text-ink hover:bg-tint disabled:cursor-not-allowed disabled:opacity-60"
             >
               Withdraw
             </button>

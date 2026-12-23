@@ -124,7 +124,7 @@ function OpenDialog({
       >
         <div className="flex flex-none items-center gap-3 px-5 pt-4 pb-2">
           <div className="flex min-w-0 flex-1 flex-col">
-            <h2 id={titleId} className="m-0 text-[18px] font-semibold leading-7">
+            <h2 id={titleId} className="m-0 text-[16px] font-semibold leading-7">
               {title}
             </h2>
             {description && (

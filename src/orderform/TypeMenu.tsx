@@ -53,9 +53,9 @@ export function TypeMenu({ id, triggerRef, current, onPick, onClose, className }
           aria-checked={kind === current}
           tabIndex={-1}
           onClick={() => onPick(kind)}
-          className="block w-full border-t border-rule px-3 py-2 text-left text-ink transition-colors first:border-t-0 aria-checked:bg-selected hover:bg-tint focus-visible:bg-tint focus-visible:-outline-offset-2"
+          className="block w-full border-t border-rule px-3 py-2 text-left text-ink transition-colors first:border-t-0 aria-checked:bg-selected hover:bg-tint focus-visible:-outline-offset-2"
         >
-          <span className="block text-[14px] font-semibold leading-5">{name}</span>
+          <span className="block text-[14px] font-medium leading-5">{name}</span>
           <span className="block text-[13px] leading-[18px] text-secondary">{help}</span>
         </button>
       ))}

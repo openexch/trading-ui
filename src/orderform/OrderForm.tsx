@@ -179,7 +179,7 @@ export function OrderForm(props: OrderFormProps) {
   // that belongs to it.
   const reach = phone ? "relative after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']" : '';
   const segment = (on: boolean, color: string) =>
-    `${reach} rounded-sm border transition-colors ${on ? `border-edge bg-surface font-semibold ${color}` : 'border-transparent font-medium text-secondary hover:bg-rule hover:text-ink'}`;
+    `${reach} rounded-sm border transition-colors ${on ? `border-edge bg-surface font-medium ${color}` : 'border-transparent font-medium text-secondary hover:bg-rule hover:text-ink'}`;
   const more = kindName(kind);
 
   return (
@@ -187,7 +187,7 @@ export function OrderForm(props: OrderFormProps) {
       aria-label="Place an order"
       className={`relative box-border flex h-[648px] w-full flex-col gap-4 bg-surface text-ink ${phone ? 'px-4 py-3' : 'p-5'}`}
     >
-      <div role="group" aria-label="Buy or sell" className="box-border flex h-10 flex-none gap-[3px] rounded-md bg-tint p-[3px] text-[16px]">
+      <div role="group" aria-label="Buy or sell" className="box-border flex h-10 flex-none gap-[3px] rounded-md bg-tint p-[3px] text-[14px]">
         <button type="button" aria-pressed={buy} onClick={() => edit(d => withSide(d, market, 'BID'))} className={`${segment(buy, 'text-buy')} flex-1`}>Buy</button>
         <button type="button" aria-pressed={!buy} onClick={() => edit(d => withSide(d, market, 'ASK'))} className={`${segment(!buy, 'text-bad')} flex-1`}>Sell</button>
       </div>
@@ -237,7 +237,7 @@ export function OrderForm(props: OrderFormProps) {
         {kind === 'now' ? (
           <div className="min-w-0 flex-1">
             <div className="h-5 text-[14px] leading-5 text-secondary">{priceLabel}</div>
-            <div className="box-border h-12 truncate rounded-md border border-rule bg-page px-3 text-[16px] leading-[46px] text-secondary tabular-nums">
+            <div className="box-border h-12 truncate rounded-md border border-rule bg-page px-3 text-[14px] leading-[46px] text-secondary tabular-nums">
               Best on offer, now {loading ? '–' : best === undefined ? 'none' : readText(numberUnits(best), gridOf(market).priceDecimals)}
             </div>
           </div>
@@ -250,7 +250,7 @@ export function OrderForm(props: OrderFormProps) {
         )}
       </div>
 
-      <p data-ph-mask className="m-0 h-[72px] flex-none overflow-hidden text-[16px] leading-6 tabular-nums">{sentence}</p>
+      <p data-ph-mask className={`m-0 h-[72px] flex-none overflow-hidden leading-6 tabular-nums ${phone ? 'text-[16px]' : 'text-[14px]'}`}>{sentence}</p>
 
       <button
         type="button"
@@ -262,7 +262,7 @@ export function OrderForm(props: OrderFormProps) {
           // A held Enter clicks a focused button again and again.
           if (e.repeat) e.preventDefault();
         }}
-        className={`h-11 flex-none rounded-md border text-[16px] transition-colors font-semibold ${looksClosed ? 'cursor-not-allowed border-rule bg-page text-secondary' : 'border-blue bg-blue text-surface hover:border-blue-strong hover:bg-blue-strong'}`}
+        className={`h-11 flex-none rounded-md border font-semibold transition-colors ${phone ? 'text-[16px]' : 'text-[14px]'} ${looksClosed ? 'cursor-not-allowed border-rule bg-page text-secondary' : 'border-blue bg-blue text-surface hover:border-blue-strong hover:bg-blue-strong'}`}
       >
         {goText}
       </button>

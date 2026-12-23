@@ -8,6 +8,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { AssetLogo } from '../markets/AssetLogo';
 import type { Market, MarketStats } from '../types/market';
 import { FLOATING_SURFACE, focusInitial, trapTab, useDismissOnOutsidePointer, usePlacement, useReturnFocus } from '../ui/overlay';
 import { marketRowStats, type TickerMap } from '../utils/tickers';
@@ -86,7 +87,7 @@ export function MarketPicker({ phone, markets, selected, stats, tickers, anchor,
     trapTab(e, ref.current);
   };
 
-  const columns = phone ? 'grid-cols-[1fr_92px_64px]' : 'grid-cols-[104px_1fr_104px_76px]';
+  const columns = phone ? 'grid-cols-[1fr_92px_64px]' : 'grid-cols-[124px_1fr_104px_76px]';
   return createPortal(
     <div
       ref={ref}
@@ -124,7 +125,7 @@ export function MarketPicker({ phone, markets, selected, stats, tickers, anchor,
               aria-pressed={q === quote}
               onClick={() => narrow({ quote: q })}
               className={`flex-1 rounded-sm border px-1.5 text-[14px] ${
-                q === quote ? 'border-edge bg-surface font-semibold' : 'border-transparent font-medium text-secondary hover:bg-rule hover:text-ink'
+                q === quote ? 'border-edge bg-surface font-medium' : 'border-transparent font-medium text-secondary hover:bg-rule hover:text-ink'
               }`}
             >
               {q}
@@ -165,17 +166,23 @@ export function MarketPicker({ phone, markets, selected, stats, tickers, anchor,
               onClick={() => onSelect(m)}
               className={`grid ${columns} cursor-pointer items-center gap-x-3 border-t border-rule pl-4 text-[14px] tabular-nums ${
                 phone ? 'h-12 pr-4' : 'h-9 pr-2'
-              } ${m.id === selected.id ? 'bg-selected' : 'hover:bg-tint'} ${i === active ? 'outline-2 -outline-offset-2 outline-blue' : ''}`}
+              } ${m.id === selected.id ? 'bg-selected' : 'hover:bg-tint'} ${i === active ? 'outline-1 -outline-offset-1 outline-blue' : ''}`}
             >
               {phone ? (
-                <span className="min-w-0 truncate leading-[18px]">
-                  <b className="font-semibold">{m.symbol}</b>
-                  <br />
-                  <span className="text-[13px] text-secondary">{m.name}</span>
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <AssetLogo code={m.baseAsset} size={24} />
+                  <span className="min-w-0 truncate leading-[18px]">
+                    <b className="font-medium">{m.symbol}</b>
+                    <br />
+                    <span className="text-[13px] text-secondary">{m.name}</span>
+                  </span>
                 </span>
               ) : (
                 <>
-                  <b className="truncate font-semibold">{m.symbol}</b>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <AssetLogo code={m.baseAsset} />
+                    <b className="truncate font-medium">{m.symbol}</b>
+                  </span>
                   <span className="truncate text-secondary">{m.name}</span>
                 </>
               )}

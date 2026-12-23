@@ -7,6 +7,7 @@
 import { formatBalance, moneyUnits } from '../api/decimal';
 import { useBalances } from '../hooks/useBalances';
 import { useMarketList } from '../markets/marketStore';
+import { AssetLogo } from '../markets/AssetLogo';
 import { assetDisplayName } from '../markets/assetNames';
 import type { MyBalanceProps } from '../page/ports';
 import { DASH } from './orderText';
@@ -42,7 +43,10 @@ export function MyBalance({ signedIn }: MyBalanceProps) {
           key={r.code}
           className="flex h-9 items-center justify-between gap-3 border-t border-rule px-2 text-[14px]"
         >
-          <span className="min-w-0 truncate">{assetText(r.code)}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            <AssetLogo code={r.code} />
+            <span className="truncate">{assetText(r.code)}</span>
+          </span>
           <span className="flex-none" data-ph-mask>{r.text}</span>
         </li>
       ))}
