@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { amountError, transferFunds } from '../../api/demoTransfers';
 import { getSession, type Session } from '../../auth/session';
 import { useBalances } from '../../hooks/useBalances';
@@ -24,12 +24,19 @@ export function DemoTransfers({ session }: { session: Session }) {
     : eligible.find(a => a.assetId === picked);
 
   // Never carry an amount across accounts, a revoked asset or a limit change.
-  useEffect(() => { setAmount(''); }, [selected?.assetId, selected?.asset, selected?.demoTransferMax, session]);
-  useEffect(() => {
-    setPicked(null);
-    setMessage('');
-    setPending(false);
-  }, [session]);
+  // Reset while rendering, not in an effect: an effect runs after the new
+  // field is on screen and would erase an amount typed in between.
+  const limit = selected ? `${selected.assetId} ${selected.asset} ${selected.demoTransferMax}` : '';
+  const [shown, setShown] = useState({ session, limit });
+  if (shown.session !== session || shown.limit !== limit) {
+    setShown({ session, limit });
+    setAmount('');
+    if (shown.session !== session) {
+      setPicked(null);
+      setMessage('');
+      setPending(false);
+    }
+  }
 
   const error = selected && amount ? amountError(amount, selected.demoTransferMax) : '';
   const blocked = pending || !selected || !amount || !!error;

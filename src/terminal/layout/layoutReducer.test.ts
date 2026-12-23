@@ -113,26 +113,19 @@ describe('layoutReducer: pick', () => {
         const panel = PANEL_IDS[Math.floor(r() * PANEL_IDS.length)];
         const before = s;
         s = layoutReducer(s, { type: 'pick', slot, panel });
-        invariantHolds(s);
-        expect(s.slots[slot]).toBe(panel);
+        // A closed panel replaces the slot's panel, which closes; an open one
+        // swaps places with it; every other slot stays. One comparison per
+        // step: thousands of expect calls cost seconds on a busy machine.
         const was = before.slots.indexOf(panel);
-        if (was < 0) {
-          // A closed panel replaces the slot's panel, which closes.
-          expect(s.slots).not.toContain(before.slots[slot]);
-          s.slots.forEach((p, j) => {
-            if (j !== slot) expect(p).toBe(before.slots[j]);
-          });
-        } else if (was !== slot) {
-          // Exactly a swap: the old panel took the picked one's place.
-          expect(s.slots[was]).toBe(before.slots[slot]);
-          s.slots.forEach((p, j) => {
-            if (j !== slot && j !== was) expect(p).toBe(before.slots[j]);
-          });
-          // Seen from the mode: visible-to-visible keeps the shown set; a
-          // hidden pick trades the picked panel for the old one.
-          if (!slotsOfMode.includes(was as SlotIndex)) {
-            expect(hiddenPanels(s.slots, mode)).toContain(before.slots[slot]);
-          }
+        const want = [...before.slots];
+        if (was >= 0) want[was] = before.slots[slot];
+        want[slot] = panel;
+        if (s.slots.join() !== want.join()) expect(s.slots, `seed ${seed}, step ${i}`).toEqual(want);
+        if (new Set(s.slots).size !== 6 || !s.slots.every(p => PANEL_IDS.includes(p))) invariantHolds(s);
+        // Seen from the mode: a hidden pick trades the picked panel for the
+        // old one.
+        if (was >= 0 && !slotsOfMode.includes(was as SlotIndex) && !hiddenPanels(s.slots, mode).includes(before.slots[slot])) {
+          expect(hiddenPanels(s.slots, mode), `seed ${seed}, step ${i}`).toContain(before.slots[slot]);
         }
       }
     }
