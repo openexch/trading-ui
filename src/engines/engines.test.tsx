@@ -6,7 +6,6 @@ import { MemoryRouter } from 'react-router';
 import { parseElectionFrame, parseEngineFrame } from '../ledger/engine';
 import type { ClusterKey } from '../ledger/engine';
 import { engineStore } from '../ledger/engineStore';
-import { shadowEngineFrame } from '../test/engine';
 import { EngineStrip } from './EngineStrip';
 import { EnginesPage } from './EnginesPage';
 import { behindText, clusterView, machineText, smallMachinesText, stateCheckText, verdict } from './engineView';
@@ -176,9 +175,23 @@ describe('state check', () => {
     expect(check({ snapshot: { ...differs, agreement: 'matched', divergedNodes: [], comparedPosition: 4096 } })).toBe('All 3 nodes match at 4,096');
     expect(check({ snapshot: { ...differs, agreement: null, divergedNodes: [] } })).toBe('–');
   });
-  it('a snapshot without state is never a match', () => {
-    show(parseEngineFrame(shadowEngineFrame())!);
-    expect(stateCheckText(core())).toBe('Not checked: the snapshot holds no state');
+  it('snapshots without state: only the images compared beside them can match', () => {
+    const stub = (id: number, role: string, over: Raw = {}) =>
+      node(id, role, { snapshot: { position: 8192, atUs: NOW * 1000, stateHash: null, agreement: null, kind: 'stub', ...over } });
+    const nodes = [stub(1, 'leader'), stub(2, 'follower'), stub(3, 'follower')];
+    const snapshot = { ...differs, position: 8192, atUs: NOW * 1000, agreement: null, comparedPosition: null, divergedNodes: [] };
+    expect(check({ nodes, snapshot })).toBe('Not checked: the snapshot holds no state');
+    const matched = { ...snapshot, agreement: 'matched', comparedPosition: 8192 };
+    expect(check({ nodes: [nodes[0], nodes[1], stub(3, 'follower', { stateHash: HASH, agreement: 'matched' })], snapshot: matched })).toBe('The states compared match');
+    expect(check({ nodes, snapshot: { ...matched, comparedPosition: 4096 } })).toBe('The states compared match at 4,096');
+    expect(check({ nodes, snapshot: { ...matched, agreement: 'diverged', divergedReplicas: [0] } })).toBe('Replica 0 differs');
+    expect(check({ nodes, snapshot: { ...matched, agreement: 'diverged' } })).toBe('The nodes differ');
+  });
+  it('says that it waits when no node names a snapshot, and nothing when none answers', () => {
+    const none = { position: null, atUs: null, agreement: null, comparedPosition: null, divergedNodes: [], divergedReplicas: [] };
+    const nodes = [node(1, 'leader', { snapshot: {} }), node(2, 'follower', { snapshot: {} }), dead(3)];
+    expect(check({ nodes, snapshot: none })).toBe('Waiting for the next snapshot');
+    expect(check({ leaderId: null, nodes: [dead(1), dead(2), dead(3)], snapshot: none })).toBe('–');
   });
 });
 
