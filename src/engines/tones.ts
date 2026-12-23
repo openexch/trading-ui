@@ -7,4 +7,5 @@ export const DOT: Readonly<Record<Tone, string>> = {
   warn: 'bg-caution',
   bad: 'bg-bad',
   none: 'bg-edge',
+  update: 'bg-blue',
 };

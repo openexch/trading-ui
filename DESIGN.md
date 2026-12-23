@@ -87,6 +87,8 @@ Buy and Sell button does that, once per press.
 
 ## The engines
 
+- A node away for a planned update is "Updating", in blue. Only the server says
+  that an update runs; any other node that is away stays "down".
 - Only the clusters' own positions are called log positions. The matching
   engine's journal and egress sequences are named as what they are.
 - A difference between two times is shown only when one clock measured both.

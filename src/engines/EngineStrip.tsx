@@ -36,13 +36,14 @@ function upText(v: ClusterView): string {
     const count = v.differs.nodes.length + v.differs.replicas.length;
     return count === 0 ? 'differs' : count === 1 ? '1 differs' : `${count} differ`;
   }
+  if (v.tone === 'update') return 'updating';
   return v.cluster.nodes.length === 0 ? `${NONE} up` : `${v.up} of ${v.cluster.nodes.length} up`;
 }
 
 function Cluster({ v }: { v: ClusterView }) {
   const leaderless = v.leader.kind === 'choosing' || v.leader.kind === 'none';
   const someDown = v.up < v.cluster.nodes.length;
-  const upTone = v.differs ? 'font-semibold text-bad' : someDown ? 'font-semibold text-caution' : '';
+  const upTone = v.differs ? 'font-semibold text-bad' : v.tone === 'update' ? 'text-blue' : someDown ? 'font-semibold text-caution' : '';
   return (
     <span data-engine={v.key} data-tone={v.tone} className="flex items-center gap-2 whitespace-nowrap">
       <span aria-hidden="true" className={`size-2 flex-none rounded-full ${DOT[v.tone]}`} />
@@ -60,9 +61,9 @@ function Cluster({ v }: { v: ClusterView }) {
 /** One word for both clusters: the first of these that is true. */
 function phoneState(s: EngineState, views: ClusterView[]): { text: string; tone: Tone } {
   if (!shownStatus(s)) return s.status === null ? { text: 'Engines', tone: 'none' } : { text: 'Offline', tone: 'warn' };
-  const tone = (['bad', 'warn', 'none'] as const).find(t => views.some(v => v.tone === t)) ?? 'ok';
+  const tone = (['bad', 'warn', 'none', 'update'] as const).find(t => views.some(v => v.tone === t)) ?? 'ok';
   if (views.some(v => v.leader.kind === 'choosing')) return { text: 'Choosing a leader', tone };
-  return { text: 'Live', tone };
+  return { text: tone === 'update' ? 'Updating' : 'Live', tone };
 }
 
 export function EngineStrip({ size }: { size: PageSize }) {

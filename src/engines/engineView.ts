@@ -11,8 +11,9 @@ import type { EngineState } from '../ledger/engineStore';
 import { NONE, formatAgo, formatSeq } from '../ledger/format';
 
 /** ok: nothing wrong. warn: runs, or will again by itself. bad: states that
- *  differ, or a cluster nobody answers for. none: nothing is known. */
-export type Tone = 'ok' | 'warn' | 'bad' | 'none';
+ *  differ, or a cluster nobody answers for. none: nothing is known. update: a
+ *  planned update runs and nothing else is the matter. */
+export type Tone = 'ok' | 'warn' | 'bad' | 'none' | 'update';
 
 /** choosing: an election runs. none: no leader and no election seen.
  *  unknown: no frame, or a cluster that is not set up. */
@@ -35,6 +36,8 @@ export interface ClusterView {
   position: number | null;
   up: number;
   differs: Differing | null;
+  /** The node away for the planned update that runs now, null for none. */
+  updating: number | null;
 }
 
 const byId = (a: number, b: number) => a - b;
@@ -67,7 +70,8 @@ export function differing(c: EngineCluster): Differing | null {
 function leaderView(c: EngineCluster, electing: boolean): Leader {
   if (electing) return { kind: 'choosing' };
   if (c.leaderId !== null) return { kind: 'node', id: c.leaderId };
-  if (c.nodes.some(n => n.role === 'candidate')) return { kind: 'choosing' };
+  // An update takes the leader away on purpose: the others choose the next one.
+  if (c.maintenance || c.nodes.some(n => n.role === 'candidate')) return { kind: 'choosing' };
   return c.nodes.length > 0 ? { kind: 'none' } : { kind: 'unknown' };
 }
 
@@ -76,7 +80,7 @@ export function clusterView(key: ClusterKey, s: EngineState): ClusterView {
   const cluster = status ? status[key] : emptyCluster();
   const known = status !== null && cluster.configured !== false;
   if (!known) {
-    return { key, cluster, known, tone: 'none', leader: { kind: 'unknown' }, position: null, up: 0, differs: null };
+    return { key, cluster, known, tone: 'none', leader: { kind: 'unknown' }, position: null, up: 0, differs: null, updating: null };
   }
   const leader = leaderView(cluster, s.electing[key]);
   const up = cluster.nodes.filter(isUp).length;
@@ -89,9 +93,17 @@ export function clusterView(key: ClusterKey, s: EngineState): ClusterView {
         ? Math.max(...reported)
         : null;
   const silent = cluster.nodes.length > 0 && cluster.nodes.every(isDown);
+  const updating = cluster.nodes.find(n => !isUp(n) && n.id === cluster.maintenance?.nodeId)?.id ?? null;
+  // An update explains its own node and the change of leader, nothing more.
+  const others = cluster.nodes.some(n => !isUp(n) && n.id !== updating);
   const well = leader.kind === 'node' && up === cluster.nodes.length && up > 0;
-  const tone: Tone = differs || silent ? 'bad' : cluster.nodes.length === 0 ? 'none' : well ? 'ok' : 'warn';
-  return { key, cluster, known, tone, leader, position, up, differs };
+  const tone: Tone =
+    differs || silent ? 'bad'
+    : cluster.nodes.length === 0 ? 'none'
+    : cluster.maintenance && !others ? 'update'
+    : well ? 'ok'
+    : 'warn';
+  return { key, cluster, known, tone, leader, position, up, differs, updating };
 }
 
 // ---- words -----------------------------------------------------------------------
@@ -119,10 +131,11 @@ function whoDiffers(d: Differing): string {
 function problems(v: ClusterView): string[] {
   const name = CLUSTER_NAME[v.key];
   if (!v.known) return [`${name} status is not set up on this server.`];
-  const { nodes } = v.cluster;
+  const { nodes, maintenance } = v.cluster;
   if (nodes.length === 0) return [`${name} does not name its nodes.`];
-  const down = nodes.filter(isDown).map(n => n.id).sort(byId);
-  if (down.length === nodes.length) return [`${name} does not answer: none of its nodes can be reached.`];
+  const away = nodes.filter(n => n.id !== v.updating);
+  const down = away.filter(isDown).map(n => n.id).sort(byId);
+  if (nodes.every(isDown)) return [`${name} does not answer: none of its nodes can be reached.`];
 
   const out: string[] = [];
   if (v.differs) {
@@ -136,8 +149,11 @@ function problems(v: ClusterView): string[] {
   }
   // The cluster is named once: a sentence about its nodes follows one about it.
   const leaderless = v.leader.kind === 'choosing' || v.leader.kind === 'none';
-  if (v.leader.kind === 'choosing') out.push(`${name} is choosing a new leader.`);
-  if (v.leader.kind === 'none') out.push(`${name} has no leader.`);
+  if (maintenance) {
+    out.push(leaderless ? `${name} is being updated and is choosing a new leader.` : `${name} is being updated, one node at a time.`);
+    if (v.updating !== null) out.push(`Node ${v.updating} is restarting.`);
+  } else if (v.leader.kind === 'choosing') out.push(`${name} is choosing a new leader.`);
+  else if (v.leader.kind === 'none') out.push(`${name} has no leader.`);
   const about = (ids: number[], one: string, many: string) => {
     if (ids.length === 0) return;
     const who = named('node', ids);
@@ -145,13 +161,13 @@ function problems(v: ClusterView): string[] {
   };
   if (leaderless) about(down, 'does not answer', 'do not answer');
   else about(down, 'is down', 'are down');
-  for (const s of STEPS) about(nodes.filter(n => !isDown(n) && stepOf(n) === s).map(n => n.id).sort(byId), STEP[s].one, STEP[s].many);
-  about(nodes.filter(n => !isDown(n) && n.live === false && stepOf(n) === null).map(n => n.id).sort(byId), 'is not ready', 'are not ready');
-  about(nodes.filter(n => n.role === null && n.live !== false && stepOf(n) === null).map(n => n.id).sort(byId), 'answers only in part', 'answer only in part');
+  for (const s of STEPS) about(away.filter(n => !isDown(n) && stepOf(n) === s).map(n => n.id).sort(byId), STEP[s].one, STEP[s].many);
+  about(away.filter(n => !isDown(n) && n.live === false && stepOf(n) === null).map(n => n.id).sort(byId), 'is not ready', 'are not ready');
+  about(away.filter(n => n.role === null && n.live !== false && stepOf(n) === null).map(n => n.id).sort(byId), 'answers only in part', 'answer only in part');
   return out;
 }
 
-const SEVERITY: Readonly<Record<Tone, number>> = { bad: 0, warn: 1, none: 2, ok: 3 };
+const SEVERITY: Readonly<Record<Tone, number>> = { bad: 0, warn: 1, none: 2, update: 3, ok: 4 };
 
 export interface Verdict {
   text: string;
@@ -172,8 +188,9 @@ export function verdict(s: EngineState): Verdict {
   const up = views.reduce((n, v) => n + v.up, 0);
   if (found.length === 0) return { text: `Both clusters are running. ${up} of ${nodes} nodes are up.`, tone: 'ok' };
   const bad = views.some(v => v.tone === 'bad');
-  if (!bad && views.every(v => v.leader.kind === 'node')) found.push('Both clusters have a leader and keep running.');
-  return { text: found.join(' '), tone: bad ? 'bad' : 'warn' };
+  const calm = views.every(v => v.tone === 'ok' || v.tone === 'update');
+  if (!bad && views.every(v => v.leader.kind === 'node')) found.push(calm ? 'The exchange keeps running.' : 'Both clusters have a leader and keep running.');
+  return { text: found.join(' '), tone: bad ? 'bad' : calm ? 'update' : 'warn' };
 }
 
 /** Whether the nodes hold the same state, as of the snapshots compared. */

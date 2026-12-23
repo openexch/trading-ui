@@ -80,6 +80,46 @@ describe('verdict', () => {
     expect(say()).toEqual({ text: 'Core node 1 is down. Both clusters have a leader and keep running.', tone: 'warn' });
   });
 
+  describe('a planned update', () => {
+    const three = (a: Raw, b: Raw, c: Raw) => [a, b, c];
+    const on = (nodeId: number | null) => ({ nodeId, sinceUs: NOW * 1000 });
+    const f = (id: number) => node(id, 'follower');
+
+    it('names the node it restarts, and does not call it down', () => {
+      show(frame({ maintenance: on(3), nodes: three(node(1, 'leader'), f(2), dead(3)) }));
+      expect(say()).toEqual({
+        text: 'Core is being updated, one node at a time. Node 3 is restarting. The exchange keeps running.', tone: 'update',
+      });
+      const { container } = render(<MemoryRouter><EngineStrip size="base" /><EnginesPage size="base" height={900} /></MemoryRouter>);
+      expect(container.querySelector('[data-cluster="core"] [data-node="3"]')!.textContent).toContain('Updating');
+      expect(container.querySelector('[data-engine="core"]')!.textContent).toContain('updating');
+    });
+
+    it('between two nodes, and while the leader changes', () => {
+      show(frame({ maintenance: on(null) }));
+      expect(say()).toMatchObject({ text: expect.stringMatching(/^Core is being updated, one node at a time\. The/), tone: 'update' });
+      show(frame({ maintenance: on(1), leaderId: null, nodes: three(dead(1), f(2), f(3)) }));
+      expect(say()).toEqual({ text: 'Core is being updated and is choosing a new leader. Node 1 is restarting.', tone: 'update' });
+      expect(core().leader).toEqual({ kind: 'choosing' });
+    });
+
+    it('does not excuse another node, other states, a silent cluster or the other cluster', () => {
+      show(frame({ maintenance: on(3), nodes: three(node(1, 'leader'), dead(2), f(3)) }));
+      expect(say()).toMatchObject({ text: expect.stringContaining('Node 2 is down.'), tone: 'warn' });
+      show(frame({ maintenance: on(2), nodes: three(node(1, 'leader'), dead(2), oddNode), snapshot: differs }));
+      expect(say()).toMatchObject({ text: expect.stringMatching(/^Core node 3 holds a different state/), tone: 'bad' });
+      show(frame({ maintenance: on(1), leaderId: null, nodes: three(dead(1), dead(2), dead(3)) }));
+      expect(say()).toEqual({ text: 'Core does not answer: none of its nodes can be reached.', tone: 'bad' });
+      show(frame({ maintenance: on(3), nodes: three(node(1, 'leader'), f(2), dead(3)) }, { nodes: three(node(1, 'leader'), f(2), dead(3)) }));
+      expect(say()).toMatchObject({ text: expect.stringMatching(/^Matching engine node 3 is down\. Core is being updated/), tone: 'warn' });
+    });
+
+    it('a node still away when the update has ended is down', () => {
+      show(frame({ maintenance: null, nodes: three(node(1, 'leader'), f(2), dead(3)) }));
+      expect(say()).toMatchObject({ text: expect.stringMatching(/^Core node 3 is down\./), tone: 'warn' });
+    });
+  });
+
   it('an election, with and without its frame', () => {
     const nodes = [dead(1), node(2, 'candidate'), node(3, 'candidate')];
     show(frame({ leaderId: null, nodes }));
