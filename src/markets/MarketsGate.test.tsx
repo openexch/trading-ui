@@ -27,7 +27,7 @@ afterEach(() => {
 it('shows a safe message and automatically recovers after an unavailable list', async () => {
   fetchList.mockRejectedValueOnce(new Error('private detail')).mockResolvedValueOnce(success());
   mount();
-  expect(screen.getByText('Loading markets…')).toBeTruthy();
+  expect(screen.getByText('Loading markets')).toBeTruthy();
   await tick();
   expect(screen.getByText('Markets unavailable')).toBeTruthy();
   expect(document.body.textContent).not.toContain('private detail');

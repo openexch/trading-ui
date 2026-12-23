@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { LogoMark } from '../components/LogoMark';
 import type { Market } from '../types/market';
 import { getMarkets, loadMarkets, useMarketList } from './marketStore';
 
@@ -46,34 +45,26 @@ export function MarketsGate({ children }: { children: (markets: Market[]) => Rea
 
   if (markets.length) return children(markets);
   return (
-    <main className="grid min-h-dvh place-items-center bg-bg px-6 text-text">
-      <section className="w-full max-w-sm">
-        <div className="flex items-center gap-2.5 border-b border-hairline-strong pb-5 font-display text-base font-bold text-text-strong">
-          <LogoMark /> Open Exchange
+    <section className="mx-auto w-full max-w-sm px-6 pt-[18dvh]">
+      <div role="status">
+        <h2 className="text-[22px] leading-7 font-semibold">
+          {problem === 'empty' ? 'No markets listed yet' : problem ? 'Markets unavailable' : 'Loading markets'}
+        </h2>
+        <p className="mt-2 min-h-12 text-[16px] leading-6 text-secondary">
+          {problem === 'empty' ? 'Trading will appear here when a market is listed.'
+            : problem ? 'We could not load the market list. Check your internet connection or try again in a moment.'
+            : 'Connecting to the exchange.'}
+        </p>
+      </div>
+      {problem && (
+        <div className="mt-4 flex flex-wrap items-center gap-4">
+          <button type="button" disabled={checking} onClick={() => retry.current()}
+            className="h-11 min-w-28 rounded-md border border-blue bg-blue px-4 text-[16px] font-semibold text-white hover:bg-blue-strong disabled:border-rule disabled:bg-tint disabled:text-secondary">
+            {checking ? 'Checking' : 'Try now'}
+          </button>
+          <span className="text-[14px] text-secondary">Retrying automatically</span>
         </div>
-        <div role="status" className="pt-5">
-          <h1 className="font-display text-2xl font-semibold text-text-strong">
-            {problem === 'empty' ? 'No markets listed yet' : problem ? 'Markets unavailable' : 'Loading markets…'}
-          </h1>
-          <p className="mt-2 text-[15px] leading-6">
-            {problem === 'empty' ? 'Trading will appear here when a market is listed.'
-              : problem ? 'We couldn’t load the market list. Check your internet connection or try again in a moment.'
-              : 'Connecting to the exchange.'}
-          </p>
-        </div>
-        {problem && (
-          <div className="mt-6 flex flex-wrap items-center gap-4">
-            <button type="button" disabled={checking} onClick={() => retry.current()}
-              className="min-h-11 rounded-sm bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-70">
-              {checking ? 'Checking…' : 'Try now'}
-            </button>
-            <span className="flex items-center gap-2 text-sm text-muted">
-              <span className="size-2 rounded-full bg-warn" aria-hidden="true" />
-              Retrying automatically
-            </span>
-          </div>
-        )}
-      </section>
-    </main>
+      )}
+    </section>
   );
 }

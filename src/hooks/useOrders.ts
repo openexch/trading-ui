@@ -13,9 +13,16 @@ export const TERMINAL: ReadonlySet<string> = new Set(['FILLED', 'CANCELLED', 'RE
 /** How many recently closed ids a late REST seed may not bring back. */
 const MAX_CLOSED_IDS = 512;
 
+/** A working order with the fields its row shows beside the common ones. */
+export interface WorkingOrder extends UserOrder {
+  timeInForce: string;
+  /** The trigger of a stop order; null on the others. */
+  stopPrice: number | null;
+}
+
 /** Map a v2 Order (stream `order` frame, stream snapshot row or GET
  *  /api/v2/orders row) to UI state. Exported for tests. */
-export function mapOrder(o: ApiOrder): UserOrder {
+export function mapOrder(o: ApiOrder): WorkingOrder {
   const marketId = marketIdFromApi(o.marketId);
   return {
     // The matching engine's id: display only. REST cancel/amend key on the
@@ -33,6 +40,8 @@ export function mapOrder(o: ApiOrder): UserOrder {
     filledQuantity: parseDecimal(o.filledQuantity, 'filledQuantity'),
     status: o.status as OrderStatus,
     timestamp: parseGatewayTime(o.createdAt, 'createdAt'),
+    timeInForce: o.timeInForce,
+    stopPrice: parseOptionalDecimal(o.stopPrice, 'stopPrice'),
   };
 }
 
@@ -42,10 +51,13 @@ export function mapOrder(o: ApiOrder): UserOrder {
  * GET /api/v2/orders on (re)connect and session change.
  */
 export function useOrders(onRejected?: (order: ApiOrder) => void) {
-  const [orders, setOrders] = useState<UserOrder[]>([]);
+  const [orders, setOrders] = useState<WorkingOrder[]>([]);
   // Ids the stream closed: a REST seed answered from an older core state
   // must not bring them back.
   const closedRef = useRef<Set<string>>(new Set());
+
+  // Counts the resets: each one starts another session's list.
+  const sessionRef = useRef(0);
 
   const markClosed = useCallback((id: string) => {
     const closed = closedRef.current;
@@ -99,9 +111,11 @@ export function useOrders(onRejected?: (order: ApiOrder) => void) {
   // stream wins: an entry already present is never overwritten, and an id
   // the stream closed is not brought back.
   const seedOpenOrders = useCallback(async () => {
+    const session = sessionRef.current;
     try {
       const res = await apiRequest<{ orders?: unknown }>('/orders');
-      if (!res.ok) return;
+      // An answer for the account before a reset must not reach the next one.
+      if (session !== sessionRef.current || !res.ok) return;
       const raw = res.body?.orders;
       if (!Array.isArray(raw)) return;
       const closed = closedRef.current;
@@ -122,6 +136,7 @@ export function useOrders(onRejected?: (order: ApiOrder) => void) {
   }, []);
 
   const resetOrders = useCallback(() => {
+    sessionRef.current++;
     closedRef.current = new Set();
     setOrders([]);
   }, []);
@@ -131,20 +146,8 @@ export function useOrders(onRejected?: (order: ApiOrder) => void) {
     setOrders(prev => prev.filter(o => o.omsOrderId !== omsOrderId));
   }, [markClosed]);
 
-  // Orders resting in the book, including an accepted cancel or amend on its
-  // way (PENDING_CANCEL, PENDING_REPLACE); PENDING_NEW is transient and stays
-  // out of the Open Orders panel.
-  const openOrders = orders.filter(
-    o =>
-      o.status === 'NEW' ||
-      o.status === 'PARTIALLY_FILLED' ||
-      o.status === 'PENDING_REPLACE' ||
-      o.status === 'PENDING_CANCEL'
-  );
-
   return {
     orders,
-    openOrders,
     handleOrderEvent,
     applySnapshot,
     seedOpenOrders,

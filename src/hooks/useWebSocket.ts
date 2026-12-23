@@ -4,18 +4,25 @@ import { EV, track } from '../analytics';
 import type { ConnectionStatus, WebSocketMessage } from '../types/market';
 import { MessageConflator } from '../utils/conflation';
 import { decodeMarketFrame } from '../api/marketFrames';
+import { watchSocket } from './socketWatch';
+import type { SocketWatch } from './socketWatch';
 
 interface UseWebSocketOptions {
   marketId: number;
   onMessage: (message: WebSocketMessage) => void;
   onReconnecting?: () => void;  // Called when starting reconnect - use to reset state
-  onReconnected?: () => void;   // Called after successful reconnect
+  /** The page did not run or was not looked at for a while: what it shows may
+   *  be old. A ping and a refresh have just been asked for, in that order, so
+   *  a book that follows the PONG is a current one. */
+  onWoke?: () => void;
+  /** A market's book backlog was dropped: its book is behind until the next
+   *  snapshot, which has been asked for. */
+  onBookDropped?: (marketId: number) => void;
 }
 
-const MAX_RECONNECT_ATTEMPTS = 10;
 const INITIAL_RECONNECT_DELAY = 1000;
+// The page says it is reconnecting, so it never stops trying.
 const MAX_RECONNECT_DELAY = 30000;
-const PING_INTERVAL = 30000;
 // Fallback flush cadence for when requestAnimationFrame is suspended
 // (hidden tab). Browsers clamp background timers to >=1s, which still bounds
 // the buffer to about a second of (conflated) messages.
@@ -25,23 +32,25 @@ const HIDDEN_FLUSH_INTERVAL = 250;
 let messageCount = 0;
 let lastMessageLogTime = 0;
 
-export function useWebSocket({ marketId, onMessage, onReconnecting, onReconnected }: UseWebSocketOptions) {
+export function useWebSocket({ marketId, onMessage, onReconnecting, onWoke, onBookDropped }: UseWebSocketOptions) {
   const [status, setStatus] = useState<ConnectionStatus>('disconnected');
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectAttemptRef = useRef(0);
   const reconnectTimeoutRef = useRef<number | null>(null);
-  const pingIntervalRef = useRef<number | null>(null);
+  const watchRef = useRef<SocketWatch | null>(null);
   const isReconnectRef = useRef(false);  // Track if this is a reconnection
+  const stoppedRef = useRef(false);
 
   // Use ref for onMessage to avoid reconnecting when handler changes
   const onMessageRef = useRef(onMessage);
   onMessageRef.current = onMessage;
 
-  // Use refs for reconnection callbacks
   const onReconnectingRef = useRef(onReconnecting);
-  const onReconnectedRef = useRef(onReconnected);
   onReconnectingRef.current = onReconnecting;
-  onReconnectedRef.current = onReconnected;
+  const onWokeRef = useRef(onWoke);
+  onWokeRef.current = onWoke;
+  const onBookDroppedRef = useRef(onBookDropped);
+  onBookDroppedRef.current = onBookDropped;
 
   // Use ref for marketId to send subscribe without reconnecting
   const marketIdRef = useRef(marketId);
@@ -77,6 +86,7 @@ export function useWebSocket({ marketId, onMessage, onReconnecting, onReconnecte
     // state by requesting a fresh snapshot instead of replaying history.
     for (const refreshMarketId of refreshMarketIds) {
       console.warn('[WS] Book backlog dropped for market', refreshMarketId, '- requesting refresh');
+      onBookDroppedRef.current?.(refreshMarketId);
       if (wsRef.current?.readyState === WebSocket.OPEN) {
         wsRef.current.send(JSON.stringify({ action: 'refresh', marketId: refreshMarketId }));
       }
@@ -115,14 +125,21 @@ export function useWebSocket({ marketId, onMessage, onReconnecting, onReconnecte
       clearTimeout(reconnectTimeoutRef.current);
       reconnectTimeoutRef.current = null;
     }
-    if (pingIntervalRef.current) {
-      clearInterval(pingIntervalRef.current);
-      pingIntervalRef.current = null;
-    }
+    watchRef.current?.stop();
+    watchRef.current = null;
+  }, []);
+
+  /** Ask an open socket for the current state. The PONG comes back first, so
+   *  it separates the answer from frames that were already on their way. */
+  const askAfterWaking = useCallback((ws: WebSocket) => {
+    ws.send(JSON.stringify({ action: 'ping' }));
+    ws.send(JSON.stringify({ action: 'refresh', marketId: marketIdRef.current }));
+    onWokeRef.current?.();
   }, []);
 
   const connect = useCallback(() => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
+    const open = wsRef.current?.readyState;
+    if (open === WebSocket.OPEN || open === WebSocket.CONNECTING) {
       return;
     }
 
@@ -164,23 +181,33 @@ export function useWebSocket({ marketId, onMessage, onReconnecting, onReconnecte
         if (isReconnectRef.current) {
           console.log('[WS] Requesting state refresh after reconnect for market', marketIdRef.current);
           ws.send(JSON.stringify({ action: 'refresh', marketId: marketIdRef.current }));
-          if (onReconnectedRef.current) {
-            onReconnectedRef.current();
-          }
         }
 
         // Mark future connects as reconnects
         isReconnectRef.current = true;
 
-        // Start ping interval
-        pingIntervalRef.current = window.setInterval(() => {
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ action: 'ping' }));
-          }
-        }, PING_INTERVAL);
+        watchRef.current = watchSocket({
+          ping: () => {
+            if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ action: 'ping' }));
+          },
+          woke: () => {
+            if (ws.readyState === WebSocket.OPEN) askAfterWaking(ws);
+          },
+          silent: () => {
+            // Its own close event may come minutes later, or never. Until
+            // then nothing it still delivers may pass for current.
+            ws.onclose = null;
+            ws.onmessage = null;
+            ws.onerror = null;
+            ws.close();
+            wsRef.current = null;
+            lost({ code: 1006, reason: 'no answer', wasClean: false });
+          },
+        });
       };
 
       ws.onmessage = (event) => {
+        if (wsRef.current === ws) watchRef.current?.heard();
         try {
           messageCount++;
           const now = Date.now();
@@ -207,7 +234,7 @@ export function useWebSocket({ marketId, onMessage, onReconnecting, onReconnecte
         }
       };
 
-      ws.onclose = (event) => {
+      const lost = (event: Pick<CloseEvent, 'code' | 'reason' | 'wasClean'>) => {
         console.log('[WS] Connection closed:', event.code, event.reason || '(no reason)');
         setStatus('disconnected');
         track(EV.socket_disconnected, {
@@ -218,19 +245,19 @@ export function useWebSocket({ marketId, onMessage, onReconnecting, onReconnecte
         });
         clearTimers();
 
-        // Attempt reconnect with exponential backoff
-        if (reconnectAttemptRef.current < MAX_RECONNECT_ATTEMPTS) {
-          const delay = Math.min(
-            INITIAL_RECONNECT_DELAY * Math.pow(1.5, reconnectAttemptRef.current),
-            MAX_RECONNECT_DELAY
-          );
-          reconnectAttemptRef.current++;
-          console.log(`[WS] Reconnecting in ${delay}ms (attempt ${reconnectAttemptRef.current})`);
-          reconnectTimeoutRef.current = window.setTimeout(connect, delay);
-        } else {
-          console.error('[WS] Max reconnection attempts reached');
-          setStatus('error');
-        }
+        // Reconnect with exponential backoff
+        const delay = Math.min(
+          INITIAL_RECONNECT_DELAY * Math.pow(1.5, reconnectAttemptRef.current),
+          MAX_RECONNECT_DELAY
+        );
+        reconnectAttemptRef.current++;
+        console.log(`[WS] Reconnecting in ${delay}ms (attempt ${reconnectAttemptRef.current})`);
+        reconnectTimeoutRef.current = window.setTimeout(connect, delay);
+      };
+      ws.onclose = (event) => {
+        // A socket that is no longer ours says nothing about the page's.
+        if (stoppedRef.current || wsRef.current !== ws) return;
+        lost(event);
       };
 
       ws.onerror = (event) => {
@@ -241,13 +268,13 @@ export function useWebSocket({ marketId, onMessage, onReconnecting, onReconnecte
       console.error('Failed to create WebSocket:', e);
       setStatus('error');
     }
-  }, [getWebSocketUrl, clearTimers, cancelFlush, scheduleFlush]);
+  }, [getWebSocketUrl, clearTimers, cancelFlush, scheduleFlush, askAfterWaking]);
 
   const disconnect = useCallback(() => {
     clearTimers();
     cancelFlush();
     conflatorRef.current!.clear();
-    reconnectAttemptRef.current = MAX_RECONNECT_ATTEMPTS; // Prevent reconnect
+    stoppedRef.current = true;
     if (wsRef.current) {
       wsRef.current.close();
       wsRef.current = null;
@@ -257,6 +284,7 @@ export function useWebSocket({ marketId, onMessage, onReconnecting, onReconnecte
 
   // Connect on mount, disconnect on unmount
   useEffect(() => {
+    stoppedRef.current = false;
     connect();
     return () => {
       disconnect();
@@ -274,8 +302,8 @@ export function useWebSocket({ marketId, onMessage, onReconnecting, onReconnecte
       const ws = wsRef.current;
       if (ws?.readyState === WebSocket.OPEN) {
         console.log('[WS] Tab visible - requesting fresh snapshot for market', marketIdRef.current);
-        ws.send(JSON.stringify({ action: 'refresh', marketId: marketIdRef.current }));
-      } else if (reconnectAttemptRef.current < MAX_RECONNECT_ATTEMPTS) {
+        askAfterWaking(ws);
+      } else if (ws?.readyState !== WebSocket.CONNECTING) {
         console.log('[WS] Tab visible with dead socket - reconnecting now');
         reconnectAttemptRef.current = 0;
         if (reconnectTimeoutRef.current) {
@@ -287,7 +315,7 @@ export function useWebSocket({ marketId, onMessage, onReconnecting, onReconnecte
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [connect]);
+  }, [connect, askAfterWaking]);
 
   // requestRefresh lets consumers self-heal (e.g. the book rendering thin
   // for several seconds) by pulling a fresh snapshot.
@@ -307,17 +335,5 @@ export function useWebSocket({ marketId, onMessage, onReconnecting, onReconnecte
     }
   }, [marketId]);
 
-  // Force reconnect - explicitly triggers onReconnecting callback
-  const forceReconnect = useCallback(() => {
-    isReconnectRef.current = true;
-    reconnectAttemptRef.current = 0;
-    if (wsRef.current) {
-      wsRef.current.close();
-      wsRef.current = null;
-    }
-    // connect() will be called by onclose handler, but we can also call directly for immediate effect
-    connect();
-  }, [connect]);
-
-  return { status, reconnect: connect, disconnect, forceReconnect, requestRefresh };
+  return { status, requestRefresh };
 }

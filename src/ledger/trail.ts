@@ -1,30 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * The order trail: GET /api/v2/orders/{orderId}/trail (every record the core
+ * An order's path: GET /api/v2/orders/{orderId}/trail (every record the core
  * journalled for one of the caller's orders, oldest first by eventSeq),
- * turned into the steps the trail shows.
+ * turned into the steps the page shows.
  *
- * Steps, as the gateway's API document defines them:
- * - Gateway: the client's own submit time (no log position: the gateway
- *   does not journal). Only known for orders placed in this page session.
- * - Core accepted, with its hold: the ACCEPTED record, at its core log
- *   position.
- * - ME booked: the ACK_NEW record's matching-engine reference.
- * - ME matched: each FILL record's matching-engine reference.
+ * - Sent: the browser's own submit time. It has no log position, because the
+ *   gateway does not journal, and is known only for orders sent in this visit.
+ * - Core accepted, with its hold: the ACCEPTED record.
+ * - Core forwarded: a new order goes to the matching engine in the log entry
+ *   that accepted it, a stop in the entry that triggered it. The DISPATCHED
+ *   record is an amend or a cancel the core sends on its own.
+ * - Engine booked: the ACK_NEW record's matching-engine reference.
+ * - Engine matched: each FILL record's matching-engine reference.
  * - Core settled: that FILL's core log position.
- * - Any other record (cancel, reject, expiry, amend) is a step named after
- *   its event, at its core log position.
+ * - Any other record is a step named after its event.
  *
- * Positions are labelled by what they are. Only the core's position is a
- * log position. The matching engine's reference is its journal sequence
- * and its egress sequence (`me.journalSeq`, `me.egressSeq`), never called a
- * log position. Times come from three clocks (this browser, the core, the
- * matching engine), so a step's delta is the time since the previous step
- * on the SAME clock; the gateway step's delta is its own POST round trip.
- * A value the record does not carry is null and prints a dash.
+ * Only the core's position is a log position. The matching engine's numbers
+ * are its journal and egress sequences and are never called one. Times come
+ * from three clocks (this browser, the core, the matching engine), so a
+ * step's delta is the time since the previous step on the SAME clock. A value
+ * the record does not carry is null and prints a dash.
  */
 import { apiRequest } from '../api/gateway';
-import { isDecimalString } from '../api/decimal';
+import { formatBalance, isDecimalString } from '../api/decimal';
 import { gatewayTimeOrNull } from '../api/time';
 import { int } from './engine';
 import type { SubmitTime } from './orderEvents';
@@ -72,9 +70,7 @@ function me(raw: unknown): TrailMe | null {
   return {
     epoch: text(o.epoch) ?? (int(o.epoch) !== null ? String(o.epoch) : null),
     journalSeq: int(o.journalSeq),
-    // An older gateway named this field logPosition; it is the ME's egress
-    // sequence either way, and is never shown as a log position.
-    egressSeq: int(o.egressSeq) ?? int(o.logPosition),
+    egressSeq: int(o.egressSeq),
     at: gatewayTimeOrNull(o.at),
   };
 }
@@ -105,32 +101,32 @@ export function parseTrailItem(raw: unknown): TrailItem | null {
 export type Clock = 'browser' | 'core' | 'me';
 
 export interface TrailPosition {
-  /** "core log", "journal seq", "egress seq". */
-  label: string;
+  label: 'core log' | 'journal' | 'egress';
   value: number | null;
 }
 
 export interface TrailStep {
   key: string;
-  kind: 'gateway' | 'accepted' | 'booked' | 'matched' | 'settled' | 'event';
+  kind: 'sent' | 'accepted' | 'forwarded' | 'booked' | 'matched' | 'settled' | 'event';
   label: string;
   clock: Clock;
   at: number | null;
-  /** Since the previous step on the same clock; the gateway step's POST
-   *  round trip. Null when either time is unknown. */
+  /** Since the previous step on the same clock, null when either time is
+   *  unknown or there is no such step. */
   deltaMs: number | null;
+  /** Empty for the browser's step: it has no log position. */
   positions: TrailPosition[];
-  /** "hold 650.005", "0.004 @ 65000.5 · maker". */
+  /** "hold 650.005 USD", "0.004, maker". */
   detail: string | null;
 }
 
 const EVENT_LABEL: Readonly<Record<string, string>> = {
   DISPATCHED: 'Core forwarded',
   CANCELLED: 'Cancelled',
-  REJECTED: 'Rejected',
+  REJECTED: 'Refused',
   EXPIRED: 'Expired',
-  REPLACED: 'Amended',
-  TRIGGERED: 'Triggered',
+  REPLACED: 'Changed',
+  TRIGGERED: 'Price reached',
 };
 
 function eventLabel(event: string): string {
@@ -142,92 +138,68 @@ function eventLabel(event: string): string {
 
 const corePos = (v: number | null): TrailPosition[] => [{ label: 'core log', value: v }];
 const mePos = (m: TrailMe | null): TrailPosition[] => [
-  { label: 'journal seq', value: m?.journalSeq ?? null },
-  { label: 'egress seq', value: m?.egressSeq ?? null },
+  { label: 'journal', value: m?.journalSeq ?? null },
+  { label: 'egress', value: m?.egressSeq ?? null },
 ];
 
 function fillDetail(i: TrailItem): string | null {
-  if (i.lastQty === null && i.lastPrice === null) return null;
-  const liq = i.liquidity === 'MAKER' ? ' · maker' : i.liquidity === 'TAKER' ? ' · taker' : '';
-  return `${i.lastQty ?? '–'} @ ${i.lastPrice ?? '–'}${liq}`;
+  const side = i.liquidity?.toLowerCase() ?? null;
+  if (i.lastQty === null) return side;
+  return side === null ? formatBalance(i.lastQty) : `${formatBalance(i.lastQty)}, ${side}`;
 }
 
-/** The trail's steps, in order. */
-export function trailSteps(items: readonly TrailItem[], submit: SubmitTime | null): TrailStep[] {
-  const steps: Omit<TrailStep, 'deltaMs'>[] = [];
-  steps.push({
-    key: 'gateway',
-    kind: 'gateway',
-    label: 'Gateway',
-    clock: 'browser',
-    at: submit?.sentAt ?? null,
-    positions: [],
-    detail: submit ? 'submitted from this browser' : null,
-  });
-  const sorted = [...items].sort((a, b) => a.eventSeq - b.eventSeq);
-  for (const i of sorted) {
-    if (i.event === 'ACCEPTED') {
-      steps.push({
-        key: `${i.eventSeq}`,
-        kind: 'accepted',
-        label: 'Core accepted',
-        clock: 'core',
-        at: i.at,
-        positions: corePos(i.coreLogPosition),
-        detail: i.holdRemaining !== null ? `hold ${i.holdRemaining}` : null,
-      });
-    } else if (i.event === 'ACK_NEW') {
-      steps.push({
-        key: `${i.eventSeq}`,
-        kind: 'booked',
-        label: 'ME booked',
-        clock: 'me',
-        at: i.me?.at ?? null,
-        positions: mePos(i.me),
-        detail: null,
-      });
-    } else if (i.event === 'FILL') {
-      steps.push({
-        key: `${i.eventSeq}-me`,
-        kind: 'matched',
-        label: 'ME matched',
-        clock: 'me',
-        at: i.me?.at ?? null,
-        positions: mePos(i.me),
-        detail: fillDetail(i),
-      });
-      steps.push({
-        key: `${i.eventSeq}`,
-        kind: 'settled',
-        label: 'Core settled',
-        clock: 'core',
-        at: i.at,
-        positions: corePos(i.coreLogPosition),
-        detail: i.holdRemaining !== null ? `hold left ${i.holdRemaining}` : null,
-      });
-    } else {
-      steps.push({
-        key: `${i.eventSeq}`,
-        kind: 'event',
-        label: eventLabel(i.event),
-        clock: 'core',
-        at: i.at,
-        positions: corePos(i.coreLogPosition),
-        detail: null,
-      });
+/** The steps, in order. `holdAsset` is the asset the order holds: the quote
+ *  asset of a buy, the base asset of a sell. */
+export function trailSteps(items: readonly TrailItem[], submit: SubmitTime | null, holdAsset: string | null): TrailStep[] {
+  const steps: Omit<TrailStep, 'deltaMs'>[] = [
+    {
+      key: 'sent',
+      kind: 'sent',
+      label: 'Sent',
+      clock: 'browser',
+      at: submit?.sentAt ?? null,
+      positions: [],
+      detail: submit ? `answer in ${Math.round(submit.roundTripMs)} ms` : null,
+    },
+  ];
+  const core = (i: TrailItem, kind: TrailStep['kind'], label: string, detail: string | null, suffix = '') =>
+    steps.push({ key: `${i.eventSeq}${suffix}`, kind, label, clock: 'core', at: i.at, positions: corePos(i.coreLogPosition), detail });
+  const engine = (i: TrailItem, kind: TrailStep['kind'], label: string, detail: string | null) =>
+    steps.push({ key: `${i.eventSeq}-me`, kind, label, clock: 'me', at: i.me?.at ?? null, positions: mePos(i.me), detail });
+
+  for (const i of [...items].sort((a, b) => a.eventSeq - b.eventSeq)) {
+    switch (i.event) {
+      case 'ACCEPTED': {
+        const hold = i.holdRemaining === null ? null : `hold ${formatBalance(i.holdRemaining)}${holdAsset ? ` ${holdAsset}` : ''}`;
+        core(i, 'accepted', 'Core accepted', hold);
+        // An armed stop stays in the core until its price is reached.
+        if (i.status === 'PENDING_NEW') core(i, 'forwarded', 'Core forwarded', 'same log entry', '-fwd');
+        break;
+      }
+      case 'TRIGGERED':
+        core(i, 'event', eventLabel(i.event), null);
+        core(i, 'forwarded', 'Core forwarded', 'same log entry', '-fwd');
+        break;
+      case 'DISPATCHED':
+        core(i, 'forwarded', eventLabel(i.event), null);
+        break;
+      case 'ACK_NEW':
+        engine(i, 'booked', 'Engine booked', null);
+        break;
+      case 'FILL':
+        engine(i, 'matched', 'Engine matched', fillDetail(i));
+        core(i, 'settled', 'Core settled', null);
+        break;
+      default:
+        core(i, 'event', eventLabel(i.event), null);
     }
   }
   const lastAt: Partial<Record<Clock, number>> = {};
   return steps.map(s => {
-    let deltaMs: number | null = null;
-    if (s.kind === 'gateway') {
-      deltaMs = submit?.roundTripMs ?? null;
-    } else if (s.at !== null) {
-      const prev = lastAt[s.clock];
-      if (prev !== undefined) deltaMs = s.at - prev;
-      lastAt[s.clock] = s.at;
-    }
-    return { ...s, deltaMs };
+    if (s.at === null) return { ...s, deltaMs: null };
+    const prev = lastAt[s.clock];
+    lastAt[s.clock] = s.at;
+    return { ...s, deltaMs: prev === undefined ? null : s.at - prev };
   });
 }
 
@@ -268,10 +240,10 @@ export async function readTrail(orderId: string): Promise<TrailRead> {
       if (res.status === 503) {
         const lag = retry === null || retry <= LAG_RETRY_MAX_MS;
         return lag
-          ? { ok: false, kind: 'pending', text: 'Not in the history yet', retryAfterMs: retry ?? 1000 }
-          : { ok: false, kind: 'unavailable', text: 'History is not available', retryAfterMs: retry };
+          ? { ok: false, kind: 'pending', text: 'Not in the history yet.', retryAfterMs: retry ?? 1000 }
+          : { ok: false, kind: 'unavailable', text: 'The history is not available.', retryAfterMs: retry };
       }
-      if (res.status === 404) return { ok: false, kind: 'gone', text: 'No trail for this order', retryAfterMs: null };
+      if (res.status === 404) return { ok: false, kind: 'gone', text: 'No history for this order.', retryAfterMs: null };
       return { ok: false, kind: 'error', text: res.error.error ?? `Error ${res.status}`, retryAfterMs: retry };
     }
     const body = res.body;

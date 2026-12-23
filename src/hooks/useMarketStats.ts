@@ -8,8 +8,8 @@ import type { MarketStats, AggregatedTrade, BookLevel } from '../types/market';
  * handleTrades and handleBookUpdate provide fallback updates for last price.
  *
  * `stats` is null until the first TICKER_STATS for the current market lands
- * (and again after resetStats on a market switch) — the ticker rail renders
- * placeholders for null instead of a misleading $0.00.
+ * (and again after resetStats on a market switch): the page prints dashes
+ * for null instead of a misleading 0.00.
  */
 export function useMarketStats() {
   const [stats, setStats] = useState<MarketStats | null>(null);

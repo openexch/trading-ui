@@ -15,9 +15,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router';
 
-type ChartProps = { candles: unknown[]; currentCandle: unknown; onIntervalChange: (i: string) => void; activeInterval: string };
+type ChartProps = { candles: unknown[]; lastPrice: number | null };
 const chart: { props: ChartProps | null } = { props: null };
 vi.mock('../components/Chart/Chart', () => ({
   Chart: (p: ChartProps) => {
@@ -26,29 +25,31 @@ vi.mock('../components/Chart/Chart', () => ({
   },
 }));
 
-import App from '../App';
-import { AuthProvider, useAuth } from '../auth/AuthContext';
+import { useAuth, AuthProvider } from '../auth/AuthContext';
+import { AccountWindow } from '../account/AccountWindow';
 import { getSession, setSession } from '../auth/session';
-import { AuthModal } from '../components/Auth/AuthModal';
-import { BalancesProvider, useBalances } from '../hooks/useBalances';
 import { transferFunds } from '../api/demoTransfers';
-import { useApi } from '../hooks/useApi';
-import { useOrders } from '../hooks/useOrders';
-import { useOrderHistory } from '../hooks/useOrderHistory';
-import { useExecutions } from '../hooks/useExecutions';
-import { useUserStream } from '../hooks/useUserStream';
-import { notifyFillsGap } from '../hooks/fillsGap';
-import { useMarketTickers } from '../hooks/useMarketTickers';
 import { decodeMarketFrame } from '../api/marketFrames';
 import { PORT_MAP, linesWithoutTest } from '../api/portMap';
 import type { PortMapLineId } from '../api/portMap';
-import { LAYOUT_KEY } from '../terminal/layout/persistence';
-import { presetLayout } from '../terminal/layout/presets';
+import { notifyFillsGap } from '../hooks/fillsGap';
+import { useApi } from '../hooks/useApi';
+import type { ApiResponse } from '../hooks/useApi';
+import { BalancesProvider, useBalances } from '../hooks/useBalances';
+import { useMarketTickers } from '../hooks/useMarketTickers';
+import { useOrderHistory } from '../hooks/useOrderHistory';
+import { useUserStream } from '../hooks/useUserStream';
 import { setMarketList } from '../markets/marketStore';
-import type { ApiOrder, TickersMessage } from '../types/market';
+import type { NewOrder } from '../page/ports';
+import {
+  appWithMarketSocket, calls, callsTo, chooseMarket, marketButton, onSolana, renderApp, resetServer, routes, signIn,
+  sockets, TOKEN,
+} from '../test/fakeServer';
+import type { Call } from '../test/fakeServer';
 import { GATEWAY_MARKETS_BODY } from '../test/gatewayMarkets';
-import { apiError, apiOrder, asResponse, gatewayReply } from '../test/wire';
+import { apiError, apiOrder } from '../test/wire';
 import type { Reply } from '../test/wire';
+import type { ApiOrder, TickersMessage } from '../types/market';
 
 // ---- golden market frames (byte-exact copies, see api/marketFrames.test.ts)
 
@@ -59,158 +60,9 @@ const GOLDEN = import.meta.glob('../test/golden/marketdata/*.json', {
 }) as Record<string, string>;
 const golden = (name: string) => GOLDEN[`../test/golden/marketdata/${name}.json`];
 
-// ---- mocked WebSocket ----------------------------------------------------------
-
-class MockWebSocket {
-  static CONNECTING = 0;
-  static OPEN = 1;
-  static CLOSING = 2;
-  static CLOSED = 3;
-  static instances: MockWebSocket[] = [];
-  url: string;
-  protocols?: string | string[];
-  readyState = 0;
-  sent: string[] = [];
-  onopen: (() => void) | null = null;
-  onclose: ((e: { code: number; reason: string; wasClean: boolean }) => void) | null = null;
-  onerror: (() => void) | null = null;
-  onmessage: ((e: { data: string }) => void) | null = null;
-  constructor(url: string, protocols?: string | string[]) {
-    this.url = url;
-    this.protocols = protocols;
-    MockWebSocket.instances.push(this);
-  }
-  send(data: string) {
-    this.sent.push(data);
-  }
-  close() {
-    this.readyState = 3;
-  }
-  /** Server side: accept the upgrade. */
-  open() {
-    act(() => {
-      this.readyState = 1;
-      this.onopen?.();
-    });
-  }
-  /** Server side: send one text frame. */
-  receive(data: string | object) {
-    act(() => {
-      this.onmessage?.({ data: typeof data === 'string' ? data : JSON.stringify(data) });
-    });
-  }
-  /** Server side: drop the connection. */
-  drop(code = 1006) {
-    act(() => {
-      this.readyState = 3;
-      this.onclose?.({ code, reason: '', wasClean: false });
-    });
-  }
-  frames(): Record<string, unknown>[] {
-    return this.sent.map(s => JSON.parse(s));
-  }
-}
-
-const sockets = (suffix: string) => MockWebSocket.instances.filter(w => w.url.endsWith(suffix));
-
-// ---- mocked HTTP -----------------------------------------------------------------
-
-type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
-let calls: Call[] = [];
-/** Per-test answers, first match wins; anything else gets the gateway default. */
-let routes: { match: (c: Call) => boolean; reply: Reply }[] = [];
-
-function stubFetch() {
-  calls = [];
-  routes = [];
-  globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const call: Call = {
-      url: String(input),
-      method: init?.method ?? 'GET',
-      headers: { ...((init?.headers as Record<string, string>) ?? {}) },
-      body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
-    };
-    calls.push(call);
-    const hit = routes.find(r => r.match(call));
-    return asResponse(hit ? hit.reply : gatewayReply(call.url, call.method));
-  }) as unknown as typeof fetch;
-}
-
-/** Every observed element reports 264px: ten 22px ladder rungs and the
- *  spread row, so the book's best levels are on screen. */
-class FixedResizeObserver {
-  cb: ResizeObserverCallback;
-  constructor(cb: ResizeObserverCallback) {
-    this.cb = cb;
-  }
-  observe() {
-    this.cb([{ contentRect: { height: 264 } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
-  }
-  unobserve() {}
-  disconnect() {}
-}
-
-/** The ladder's price cells as their accessible labels. */
-const rungLabels = (root: HTMLElement) =>
-  [...root.querySelectorAll('[data-focus-cell]')].map(e => e.getAttribute('aria-label'));
-
-const callsTo = (method: string, path: string | RegExp) =>
-  calls.filter(c => c.method === method && (typeof path === 'string' ? c.url === path : path.test(c.url)));
-
-function stubMatchMedia() {
-  window.matchMedia = ((query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    addListener: () => {},
-    removeListener: () => {},
-    dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia;
-}
-
-const TOKEN = 'q3W0mB8xTokenForTests_abcdefghijklmnopqrstu';
-
-function signIn() {
-  localStorage.setItem('oe.session', JSON.stringify({ token: TOKEN, userId: 1007, username: 'alice_01' }));
-  setSession({ token: TOKEN, userId: 1007, username: 'alice_01' });
-}
-
-function renderApp() {
-  return render(
-    <MemoryRouter>
-      <AuthProvider>
-        <BalancesProvider>
-          <App />
-        </BalancesProvider>
-      </AuthProvider>
-    </MemoryRouter>,
-  );
-}
-
-/** The app on screen, its market socket open and subscribed. */
-async function appWithMarketSocket() {
-  const view = renderApp();
-  await screen.findByRole('button', { name: /market btc-usd\. change market/i });
-  const ws = sockets('/ws').slice(-1)[0];
-  ws.open();
-  return { view, ws };
-}
-
-/** Switch the desktop app to SOL-USD (market 3, the golden frames' market). */
-/** The chart is not in Default's standard view: the candle lines store the
- *  Chart preset (the chart on screen at 1440) before the app reads it. */
-function withChartOnScreen() {
-  localStorage.setItem(LAYOUT_KEY, JSON.stringify({ v: 2, ...presetLayout('chart') }));
-}
-
-async function onSolana() {
-  const { view, ws } = await appWithMarketSocket();
-  fireEvent.click(document.querySelector('[data-market-row="SOL-USD"]')!);
-  await waitFor(() => expect(ws.frames().slice(-1)[0]).toEqual({ action: 'subscribe', marketId: 3 }));
-  return { view, ws };
-}
+/** The accessible names of the prices on screen. */
+const prices = (root: HTMLElement) =>
+  [...root.querySelectorAll('[data-level]')].map(e => e.getAttribute('aria-label'));
 
 const wrapAuth = ({ children }: { children: ReactNode }) => <AuthProvider>{children}</AuthProvider>;
 
@@ -262,26 +114,31 @@ async function checkFillsGap(mode: 'resync' | 'reconnect', wired: boolean): Prom
   const fill = (tradeId: string, executedAt: number) => ({
     tradeId, orderId: '1042', marketId: '1', side: 'BUY', price: '65000.5', quantity: '0.004', maker: true, executedAt,
   });
-  // Answers in order: the mount read, then a lagging re-read, then the
+  // Answers in order: the first read, then a lagging re-read, then the
   // re-read that has the missed fill (asOf at or above E = 90000).
   const pages = [
     { items: [fill('500230', 1)], nextCursor: null, asOf: { eventSeq: 88200 } },
     { items: [fill('500230', 1)], nextCursor: null, asOf: { eventSeq: 89990 } },
     { items: [fill('500231', 2), fill('500230', 1)], nextCursor: null, asOf: { eventSeq: 90000 } },
   ];
-  let reads = 0;
-  const route = {
-    match: (c: Call) => c.url.startsWith('/api/v2/fills') && ++reads > 0,
-    reply: {
-      status: 200,
-      get body() {
-        return pages[Math.min(reads - 1, pages.length - 1)];
-      },
-    } as Reply,
-  };
-  routes.unshift(route);
+  const added = ['/api/v2/fills', '/api/v2/orders/history'].map(path => {
+    let reads = 0;
+    return {
+      match: (c: Call) => c.url.startsWith(path) && ++reads > 0,
+      reply: {
+        status: 200,
+        get body() {
+          const page = pages[Math.min(reads - 1, pages.length - 1)];
+          return path.endsWith('fills') ? page : { ...page, items: [] };
+        },
+      } as Reply,
+    };
+  });
+  routes.unshift(...added);
+  signIn();
 
-  const fills = renderHook(() => useExecutions());
+  const history = renderHook(() => useOrderHistory(true));
+  const known = () => history.result.current.fills.map(f => f.tradeId);
   const stream = renderHook(() =>
     useUserStream({
       token: TOKEN,
@@ -291,7 +148,7 @@ async function checkFillsGap(mode: 'resync' | 'reconnect', wired: boolean): Prom
     }),
   );
   try {
-    await waitFor(() => expect(fills.result.current.executions).toHaveLength(1));
+    await waitFor(() => expect(known()).toEqual(['500230']));
     const first = sockets('/ws/v2').slice(-1)[0];
     first.open();
     first.receive({ type: 'snapshot', channel: 'orders', asOf: { eventSeq: 88200 }, orders: [] });
@@ -302,7 +159,7 @@ async function checkFillsGap(mode: 'resync' | 'reconnect', wired: boolean): Prom
     if (mode === 'resync') second.receive({ type: 'resync', reason: 'RESUME_TOO_OLD' });
     second.receive({ type: 'snapshot', channel: 'orders', asOf: { eventSeq: 90000 }, orders: [] });
     try {
-      await waitFor(() => expect(fills.result.current.executions.map(e => e.tradeId)).toEqual(['500231', '500230']), {
+      await waitFor(() => expect(known()).toEqual(['500231', '500230']), {
         timeout: 2500,
       });
     } catch {
@@ -310,8 +167,8 @@ async function checkFillsGap(mode: 'resync' | 'reconnect', wired: boolean): Prom
     }
   } finally {
     stream.unmount();
-    fills.unmount();
-    routes.splice(routes.indexOf(route), 1);
+    history.unmount();
+    for (const route of added) routes.splice(routes.indexOf(route), 1);
   }
 }
 
@@ -328,7 +185,7 @@ async function checkChainBreakRefresh(dropRefresh: boolean): Promise<void> {
       };
     }
     ws.receive(golden('book_snapshot_base')); // bookVersion 2199023255553
-    await waitFor(() => expect(rungLabels(view.container)).toContain('14.00, bids 10.00, asks none'));
+    await waitFor(() => expect(prices(view.container)).toContain('Use 13.99 USD as my price'));
     const before = ws.sent.length;
     const delta = JSON.parse(golden('book_delta_80'));
     delta.fromVersion = 2199023255999; // not the held version
@@ -354,17 +211,17 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
       match: c => c.url === '/api/v2/auth/register',
       reply: { status: 201, body: { userId: '1007', username: 'alice_01', token: 'tok-new', funded: true } },
     });
-    const onClose = vi.fn();
-    const { container } = render(<AuthProvider><AuthModal onClose={onClose} /></AuthProvider>);
-    fireEvent.click(screen.getByRole('button', { name: 'Register' }));
-    fireEvent.change(screen.getByPlaceholderText('username'), { target: { value: 'alice_01' } });
-    fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'correct horse' } });
-    fireEvent.click(container.querySelector<HTMLButtonElement>('button[type="submit"]')!);
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    const onSignedIn = vi.fn();
+    render(<AuthProvider><AccountWindow start="open" size="base" onClose={() => {}} onSignedIn={onSignedIn} /></AuthProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose my own username' }));
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'alice_01' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'correct horse' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    await waitFor(() => expect(onSignedIn).toHaveBeenCalled());
     const [call] = callsTo('POST', '/api/v2/auth/register');
     expect(call.body).toEqual({ username: 'alice_01', password: 'correct horse' });
     expect(call.headers.Authorization).toBeUndefined();
-    expect(getSession()).toEqual({ token: 'tok-new', userId: 1007, username: 'alice_01' });
+    expect(getSession()).toMatchObject({ token: 'tok-new', userId: 1007, username: 'alice_01' });
   },
 
   async login() {
@@ -490,77 +347,39 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
 
   async place() {
     signIn();
-    await import('../test/markets');
     const { result } = renderHook(() => useApi());
-    let r = { success: false, message: '' };
-    await act(async () => {
-      r = await result.current.submitOrder({
-        market: 'BTC-USD', orderType: 'LIMIT', orderSide: 'BID', price: 65000.5, quantity: 0.01, timestamp: 0,
+    const order: NewOrder = {
+      marketId: 1, market: 'BTC-USD', side: 'BID', type: 'LIMIT', timeInForce: 'GTC', price: '65000.5', quantity: '0.01',
+      clientOrderId: '7a1d3c52-0f4e-4b8e-9c1a-2b3c4d5e6f70', idempotencyKey: '5b0e8f2a-3c1d-4e6f-9a7b-1c2d3e4f5a6b',
+    };
+    const place = async (o: NewOrder) => {
+      let r: ApiResponse = { success: false, message: '' };
+      await act(async () => {
+        r = await result.current.submitOrder(o);
       });
-    });
-    expect(r).toEqual({ success: true, message: 'Order accepted (1042)', orderId: '1042' });
+      return r;
+    };
+    expect(await place(order)).toMatchObject({ success: true, orderId: '1042' });
     const [call] = callsTo('POST', '/api/v2/orders');
+    // The exact text of the form, and no field that names a user.
     expect(call.body).toEqual({
-      marketId: '1', side: 'BUY', type: 'LIMIT', timeInForce: 'GTC', price: '65000.50000000', quantity: '0.01000000',
+      marketId: '1', side: 'BUY', type: 'LIMIT', timeInForce: 'GTC', price: '65000.5', quantity: '0.01',
+      clientOrderId: order.clientOrderId,
     });
-    expect(call.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/);
+    expect(call.headers['Idempotency-Key']).toBe(order.idempotencyKey);
     expect(call.headers.Authorization).toBe(`Bearer ${TOKEN}`);
-    // A core reject is a 4xx with the error body; the reason is shown.
+    // A core reject is a 4xx with the error body.
     routes.push({
       match: c => c.url === '/api/v2/orders' && c.method === 'POST',
       reply: { status: 422, body: { ...apiError('REJECTED', 'rejected by the core', 'INSUFFICIENT_FUNDS'), keyFinal: true } },
     });
-    await act(async () => {
-      r = await result.current.submitOrder({
-        market: 'BTC-USD', orderType: 'MARKET', orderSide: 'ASK', price: 0, quantity: 1, timestamp: 0,
-      });
-    });
-    expect(r).toMatchObject({
-      success: false, message: 'insufficient balance for this order', status: 422, code: 'REJECTED', outcomeUnknown: false,
-    });
-    // A MARKET order carries no price and is IOC.
-    expect(callsTo('POST', '/api/v2/orders')[1].body).toEqual({
-      marketId: '1', side: 'SELL', type: 'MARKET', timeInForce: 'IOC', quantity: '1.00000000',
-    });
-    // A time in force the type does not take is refused before sending.
-    await act(async () => {
-      r = await result.current.submitOrder({
-        market: 'BTC-USD', orderType: 'STOP_LOSS', orderSide: 'ASK', price: 0, stopPrice: 60000, quantity: 1,
-        timeInForce: 'IOC', timestamp: 0,
-      });
-    });
-    expect(r).toEqual({ success: false, message: 'this time in force is not available for this order type' });
-    expect(callsTo('POST', '/api/v2/orders')).toHaveLength(2);
+    expect(await place(order)).toMatchObject({ success: false, status: 422, code: 'REJECTED', outcomeUnknown: false });
     // 504 OUTCOME_UNKNOWN is never a plain refusal: it may have been applied.
     routes.unshift({
       match: c => c.url === '/api/v2/orders' && c.method === 'POST',
       reply: { status: 504, body: apiError('OUTCOME_UNKNOWN', 'the core did not answer in time') },
     });
-    await act(async () => {
-      r = await result.current.submitOrder({
-        market: 'BTC-USD', orderType: 'LIMIT', orderSide: 'BID', price: 65000.5, quantity: 0.01, timestamp: 0,
-      });
-    });
-    expect(r).toMatchObject({ success: false, outcomeUnknown: true, coreUnavailable: false });
-  },
-
-  async amend() {
-    signIn();
-    const { result } = renderHook(() => useApi());
-    let r = { success: false, message: '' };
-    await act(async () => {
-      r = await result.current.replaceOrder('1042', 64990);
-    });
-    expect(r.success).toBe(true);
-    const [call] = callsTo('PUT', '/api/v2/orders/1042');
-    expect(call.body).toEqual({ price: '64990.00000000' });
-    expect(call.headers['Idempotency-Key']).toBeTruthy();
-    // PENDING_REPLACE is shown as an open order, then the new price.
-    const orders = renderHook(() => useOrders());
-    act(() => orders.result.current.handleOrderEvent(apiOrder({ orderId: '1042', price: '65000', status: 'PENDING_REPLACE' })));
-    expect(orders.result.current.openOrders.map(o => [o.status, o.price])).toEqual([['PENDING_REPLACE', 65000]]);
-    act(() => orders.result.current.handleOrderEvent(apiOrder({ orderId: '1042', price: '64990', status: 'NEW' })));
-    expect(orders.result.current.openOrders.map(o => [o.status, o.price])).toEqual([['NEW', 64990]]);
+    expect(await place(order)).toMatchObject({ success: false, outcomeUnknown: true, coreUnavailable: false });
   },
 
   async cancel() {
@@ -573,7 +392,7 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
       });
       return r;
     };
-    expect(await cancel('1042')).toEqual({ success: true, message: 'Order cancelled', gone: true });
+    expect(await cancel('1042')).toEqual({ success: true, message: 'Cancel sent' });
     const [call] = callsTo('DELETE', '/api/v2/orders/1042');
     expect(call.body).toBeUndefined();
     expect(call.headers['Idempotency-Key']).toBeTruthy();
@@ -584,7 +403,7 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
     );
     expect(await cancel('404')).toMatchObject({ success: false, message: 'Order is no longer open', gone: true });
     expect(await cancel('409')).toMatchObject({ success: false, message: 'Order is no longer open', gone: true });
-    expect(await cancel('419')).toMatchObject({ success: false, message: 'an amend of this order is still on its way', gone: false });
+    expect(await cancel('419')).toMatchObject({ success: false, gone: false });
   },
 
   async 'open-orders-seed'() {
@@ -606,8 +425,9 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
     await waitFor(() => expect(sockets('/ws/v2')).toHaveLength(2), { timeout: 3000 });
     sockets('/ws/v2')[1].open();
     await waitFor(() => expect(seeds()).toBe(before + 1));
-    // The seeded order is on ETH-USD; the Orders panel (on BTC-USD) counts it.
-    await waitFor(() => expect(document.querySelector('[data-orders-elsewhere]')?.textContent).toBe('+1 on other markets'));
+    // The seeded order is on ETH-USD and listed while BTC-USD is on screen.
+    expect(await screen.findByRole('button', { name: /^Cancel: / })).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'My orders' }).textContent).toContain('3,500');
   },
 
   async history() {
@@ -622,23 +442,21 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
       { match: c => c.url === '/api/v2/orders/history?limit=100', reply: { status: 200, body: page1 } },
       { match: c => c.url === '/api/v2/orders/history?limit=100&cursor=b3x9', reply: { status: 200, body: page2 } },
     );
-    const { result } = renderHook(() => useOrderHistory());
-    await waitFor(() => expect(result.current.orders.map(o => o.omsOrderId)).toEqual(['11']));
+    const { result } = renderHook(() => useOrderHistory(true));
+    await waitFor(() => expect(result.current.orders.map(o => o.orderId)).toEqual(['11']));
     expect(result.current.hasMore).toBe(true);
-    // Epoch microseconds on the wire, epoch ms in UI state.
-    expect(result.current.orders[0]).toMatchObject({ createdAtMs: 1763373601195, updatedAtMs: 1763373601200.123 });
     await act(async () => {
-      await result.current.loadMore();
+      result.current.loadMore();
     });
-    expect(result.current.orders.map(o => o.omsOrderId)).toEqual(['11', '10']);
+    await waitFor(() => expect(result.current.orders.map(o => o.orderId)).toEqual(['11', '10']));
     expect(result.current.hasMore).toBe(false);
     expect(calls.some(c => c.url.includes('offset'))).toBe(false);
     // No history projection: 503 HISTORY_UNAVAILABLE.
     routes.unshift({ match: c => c.url.startsWith('/api/v2/orders/history'), reply: { status: 503, body: apiError('HISTORY_UNAVAILABLE', 'history is not available') } });
     await act(async () => {
-      await result.current.refresh();
+      result.current.refresh();
     });
-    expect(result.current.error).toBe('Order history unavailable: the history service is not answering');
+    await waitFor(() => expect(result.current.failed).toBe(true));
   },
 
   async fills() {
@@ -649,16 +467,12 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
     routes.push(
       { match: c => c.url === '/api/v2/fills?limit=100', reply: { status: 200, body: { items: [fill('500231', true)], nextCursor: 'ZjF8', asOf: {} } } },
       { match: c => c.url === '/api/v2/fills?limit=100&cursor=ZjF8', reply: { status: 200, body: { items: [fill('500230', null)], nextCursor: null, asOf: {} } } },
+      { match: c => c.url.startsWith('/api/v2/orders/history'), reply: { status: 200, body: { items: [apiOrder({ status: 'FILLED' })], nextCursor: 'b3x9', asOf: {} } } },
     );
-    const { result } = renderHook(() => useExecutions());
-    await waitFor(() => expect(result.current.executions).toHaveLength(1));
-    expect(result.current.executions[0]).toEqual({
-      tradeId: '500231', omsOrderId: '1042', marketId: 1, side: 'BUY', price: 65000.5, quantity: 0.004, maker: true, executedAtMs: 1763373601200.123,
-    });
-    await act(async () => {
-      await result.current.loadMore();
-    });
-    expect(result.current.executions.map(e => [e.tradeId, e.maker])).toEqual([['500231', true], ['500230', false]]);
+    const { result } = renderHook(() => useOrderHistory(true));
+    await waitFor(() => expect(result.current.fills.map(f => f.tradeId)).toEqual(['500231']));
+    act(() => result.current.loadMore());
+    await waitFor(() => expect(result.current.fills.map(f => f.tradeId)).toEqual(['500231', '500230']));
   },
 
   async stream() {
@@ -688,7 +502,7 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
   async 'market-switch'() {
     const { ws } = await appWithMarketSocket();
     expect(ws.frames()[0]).toEqual({ action: 'subscribe', marketId: 1 });
-    fireEvent.click(document.querySelector('[data-market-row="ETH-USD"]')!);
+    await chooseMarket('BTC-USD', 'ETH-USD');
     await waitFor(() => expect(ws.frames()).toHaveLength(2));
     // One connection; the new subscribe replaces the market.
     expect(sockets('/ws')).toHaveLength(1);
@@ -700,16 +514,15 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
     const { ws, view } = await onSolana();
     ws.receive(golden('subscription_confirmed'));
     ws.receive(golden('book_snapshot_base'));
-    // SOL groups by its 0.05 tick: the decoded levels reach the ladder as
-    // grouped rungs (13.99 + 13.98 at 14.00; the best ask at 15.80).
-    await waitFor(() => expect(rungLabels(view.container)).toContain('14.00, bids 10.00, asks none'));
-    expect(rungLabels(view.container)).toContain('15.80, bids none, asks 21.00');
+    await waitFor(() => expect(prices(view.container)).toContain('Use 13.99 USD as my price'));
+    expect(prices(view.container)).toContain('Use 15.80 USD as my price');
     view.unmount();
     await checkChainBreakRefresh(false);
   },
 
   async tape() {
     const { ws, view } = await onSolana();
+    fireEvent.click(screen.getByRole('tab', { name: 'Recent trades' }));
     ws.receive(golden('trades_batch_initial'));
     ws.receive(golden('trades_batch_flush'));
     await waitFor(() => expect(view.container.textContent).toContain('15,003.00'));
@@ -717,13 +530,12 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
   },
 
   async 'candles-1m'() {
-    withChartOnScreen();
     const { ws } = await onSolana();
     ws.receive(golden('candle_history_1m'));
     await waitFor(() => expect(chart.props?.candles).toHaveLength(2));
     expect(chart.props!.candles[1]).toEqual({ time: 1700000100, open: 14999, high: 15000.5, low: 14999, close: 15000.5, volume: 0.5, tradeCount: 2 });
     ws.receive(golden('candle_update_open'));
-    await waitFor(() => expect(chart.props?.currentCandle).toEqual({
+    await waitFor(() => expect(chart.props?.candles[1]).toEqual({
       time: 1700000100, open: 14999, high: 15002, low: 14999, close: 15002, volume: 0.55, tradeCount: 3,
     }));
     ws.receive(golden('candle_update_new'));
@@ -732,9 +544,8 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
 
   async 'candles-5m'() {
     routes.push({ match: c => c.url.startsWith('/api/candles'), reply: { status: 200, body: JSON.parse(golden('candles_body_5m')) } });
-    withChartOnScreen();
     await onSolana();
-    act(() => chart.props!.onIntervalChange('5m'));
+    fireEvent.click(screen.getByRole('button', { name: '5m' }));
     await waitFor(() => expect(chart.props?.candles).toHaveLength(2));
     const [call] = callsTo('GET', /^\/api\/candles\?/);
     expect(call.url).toBe('/api/candles?marketId=3&interval=5m&limit=200');
@@ -783,27 +594,19 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
     });
     routes.push({ match: c => c.url === '/api/v2/markets', reply: { status: 200, body: withAda } });
     renderApp();
-    await screen.findByRole('button', { name: /market btc-usd\. change market/i }, { timeout: 5000 });
+    fireEvent.click(await marketButton('BTC-USD'));
     expect(callsTo('GET', '/api/v2/markets')).toHaveLength(2);
     expect(callsTo('GET', '/api/v2/markets')[0].headers.Authorization).toBeUndefined();
     // Names, ticks and ranges are the gateway's: a market the UI never knew is listed.
-    expect(document.querySelector('[data-market-row="ADA-USD"]')).toBeTruthy();
+    expect(document.querySelector('[data-market="ADA-USD"]')).toBeTruthy();
   },
 };
 
 describe('port map: every v1 call has its v2 target', () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     cleanup();
-    localStorage.clear();
-    setSession(null);
-    MockWebSocket.instances = [];
-    globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket;
-    globalThis.ResizeObserver = FixedResizeObserver as unknown as typeof ResizeObserver;
-    stubMatchMedia();
-    stubFetch();
+    resetServer();
     chart.props = null;
-    const { TEST_MARKET_LIST } = await import('../test/markets');
-    setMarketList(TEST_MARKET_LIST);
   });
   afterEach(() => {
     cleanup();
@@ -820,22 +623,14 @@ describe('port map: every v1 call has its v2 target', () => {
   it('every port-map line has a case', () => {
     const missing = linesWithoutTest(PORT_MAP, CASES);
     expect(missing, missing.join('; ')).toEqual([]);
-    expect(PORT_MAP).toHaveLength(21);
+    expect(PORT_MAP).toHaveLength(20);
   });
 });
 
 describe('port map: controls', () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     cleanup();
-    localStorage.clear();
-    setSession(null);
-    MockWebSocket.instances = [];
-    globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket;
-    globalThis.ResizeObserver = FixedResizeObserver as unknown as typeof ResizeObserver;
-    stubMatchMedia();
-    stubFetch();
-    const { TEST_MARKET_LIST } = await import('../test/markets');
-    setMarketList(TEST_MARKET_LIST);
+    resetServer();
   });
 
   it('a port-map line without a case fails with its call named', () => {

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The market list, from the gateway (GET /api/v2/markets): symbols, assets,
- * tick sizes and price ranges are the core's configuration, never a table in
- * the UI. A module-level store (the session.ts pattern) so non-React code
+ * tick and lot sizes, price ranges and order limits are the core's
+ * configuration, never a table in the UI. A module-level store (the session.ts pattern) so non-React code
  * (id -> symbol lookups) and React (useMarkets) read the same list.
  */
 import { useSyncExternalStore } from 'react';
 import { apiRequest } from '../api/gateway';
 import { marketIdFromApi } from '../api/marketId';
-import { parseDecimal } from '../api/decimal';
+import { decimalText, parseDecimal } from '../api/decimal';
 import type { Market } from '../types/market';
 import { assetDisplayName } from './assetNames';
 
@@ -33,6 +33,11 @@ interface MarketWire {
   tickSize: string;
   minPrice: string;
   maxPrice: string;
+  lotSize: string;
+  minQuantity: string;
+  maxQuantity: string;
+  minNotional: string;
+  maxNotional: string;
 }
 
 interface MarketsBodyWire {
@@ -61,6 +66,11 @@ export function mapMarketsBody(raw: unknown): MarketList {
       tickSize: parseDecimal(m.tickSize, 'tickSize'),
       minPrice: parseDecimal(m.minPrice, 'minPrice'),
       maxPrice: parseDecimal(m.maxPrice, 'maxPrice'),
+      lotSize: decimalText(m.lotSize, 'lotSize'),
+      minQuantity: decimalText(m.minQuantity, 'minQuantity'),
+      maxQuantity: decimalText(m.maxQuantity, 'maxQuantity'),
+      minNotional: decimalText(m.minNotional, 'minNotional'),
+      maxNotional: decimalText(m.maxNotional, 'maxNotional'),
     };
   });
   markets.sort((a, b) => a.id - b.id);

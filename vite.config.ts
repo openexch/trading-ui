@@ -30,10 +30,6 @@ export default defineConfig({
         target: 'http://localhost:8080',
         changeOrigin: true,
       },
-      '/api/admin': {
-        target: 'http://localhost:8082',
-        changeOrigin: true,
-      },
       '/api/candles': {
         target: 'http://localhost:8081',
         changeOrigin: true,
@@ -55,10 +51,6 @@ export default defineConfig({
       },
       '/api/v2': {
         target: 'http://localhost:8080',
-        changeOrigin: true,
-      },
-      '/api/admin': {
-        target: 'http://localhost:8082',
         changeOrigin: true,
       },
       '/api/candles': {

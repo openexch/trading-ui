@@ -71,7 +71,6 @@ describe('useOrders (v2)', () => {
     expect(o.filledQuantity).toBe(0);
     expect(o.market).toBe('BTC-USD');
     expect(o.timestamp).toBe(1_700_000_000_123.456); // epoch ms, the microseconds kept
-    expect(result.current.openOrders).toHaveLength(1);
   });
 
   it('maps SELL to ASK and a priceless MARKET order to 0', () => {
@@ -94,15 +93,12 @@ describe('useOrders (v2)', () => {
     expect(result.current.orders[0].filledQuantity).toBe(0.2);
   });
 
-  it('keeps PENDING_NEW out of openOrders; PENDING_REPLACE and PENDING_CANCEL stay in', () => {
+  it('every working status stays in the list, a stop that waits for its trigger too', () => {
     const { result } = renderHook(() => useOrders());
-    act(() => result.current.handleOrderEvent(order({ status: 'PENDING_NEW', meOrderId: null })));
-    expect(result.current.orders).toHaveLength(1);
-    expect(result.current.openOrders).toHaveLength(0);
-    act(() => result.current.handleOrderEvent(order({ status: 'PENDING_REPLACE' })));
-    expect(result.current.openOrders.map(o => o.status)).toEqual(['PENDING_REPLACE']);
-    act(() => result.current.handleOrderEvent(order({ status: 'PENDING_CANCEL' })));
-    expect(result.current.openOrders.map(o => o.status)).toEqual(['PENDING_CANCEL']);
+    for (const status of ['PENDING_NEW', 'PENDING_TRIGGER', 'NEW', 'PENDING_REPLACE', 'PENDING_CANCEL']) {
+      act(() => result.current.handleOrderEvent(order({ status, stopPrice: '99000' })));
+      expect(result.current.orders).toMatchObject([{ status, stopPrice: 99000, timeInForce: 'GTC' }]);
+    }
   });
 
   it('removes the entry on every terminal status, EXPIRED included', () => {
@@ -126,7 +122,7 @@ describe('useOrders (v2)', () => {
     act(() => result.current.handleOrderEvent(order()));
     const bad = order({ orderId: 'bad', createdAt: '1700000000123456' as unknown as number });
     expect(() => act(() => result.current.handleOrderEvent(bad))).toThrow('createdAt is not an integer of epoch microseconds');
-    expect(result.current.openOrders).toHaveLength(1);
+    expect(result.current.orders).toHaveLength(1);
   });
 
   it('seed reads GET /api/v2/orders, merges, and the stream entry wins on conflict', async () => {
@@ -158,6 +154,28 @@ describe('useOrders (v2)', () => {
       await result.current.seedOpenOrders();
     });
     expect(result.current.orders).toHaveLength(0);
+  });
+
+  it('a slow seed of the account before does not land in the next one', async () => {
+    let answer!: (r: unknown) => void;
+    globalThis.fetch = vi.fn(() => new Promise(resolve => { answer = resolve; })) as unknown as typeof fetch;
+    const { result } = renderHook(() => useOrders());
+    const body = { orders: [order({ orderId: 'theirs' })] };
+    const late = { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
+    let seed = result.current.seedOpenOrders();
+    act(() => result.current.resetOrders());
+    await act(async () => {
+      answer(late);
+      await seed;
+    });
+    expect(result.current.orders).toEqual([]);
+    // The same answer in its own session does land.
+    seed = result.current.seedOpenOrders();
+    await act(async () => {
+      answer(late);
+      await seed;
+    });
+    expect(result.current.orders.map(o => o.omsOrderId)).toEqual(['theirs']);
   });
 
   it('a stream snapshot replaces the list', () => {

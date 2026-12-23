@@ -1,192 +1,44 @@
 @import "tailwindcss";
 
-/* Class-based dark mode: toggled by adding `.dark` on <html> (see useTheme.ts) */
-@custom-variant dark (&:where(.dark, .dark *));
+/* The colours, type and shapes of every page. One light theme. The chart
+   draws on a canvas and mirrors these in components/Chart/palette.ts; the
+   token test fails when the two drift or a text pair falls below AA. */
+@theme {
+  --font-sans: 'IBM Plex Sans', Arial, sans-serif;
 
-/* ================================================================
-   Open Exchange design tokens (depth ladder direction, see DESIGN.md)
-   Light is paper (a warm off-white ground, ink text, ink-blue accent),
-   dark is brand ink with the logo's blue undertone. Semantic vars flip between themes and are mapped
-   into Tailwind below. Values mirror the approved design canvas; the chart
-   palette mirrors them by hand (src/components/Chart/palette.ts) and
-   src/__tests__/tokens.test.ts guards that mirror and the contrast pairs.
-   ================================================================ */
-:root {
-  /* Paper (the ledger identity, DESIGN.md): a warm off-white ground with
-     ink text and an ink-blue accent. Surfaces step warm, never blue. */
-  --bg: #f5f3ec;
-  --surface: #fbfaf6;
-  --surface-2: #f1eee5;
-  --surface-3: #e7e3d7;
-  --chip: #ebe7dc;
-  --text: #2a3142;
-  --text-strong: #10162a;
-  --muted: #5d6577;
-  --faint: #646a76;
-  --hairline: #e6e1d3;
-  --hairline-strong: #d9d3c3;
-  /* Interactive control borders (inputs, buttons): 3:1 on the surface. */
-  --ctl: #8a8678;
+  --color-page: #f7f9fd;
+  --color-surface: #ffffff;
+  --color-ink: #172434;
+  --color-secondary: #536174;
+  --color-heading: #47576c;
+  --color-rule: #dfe6ef;
+  --color-edge: #c8d3e0;
+  --color-tint: #f3f7fd;
+  --color-selected: #eff5fe;
 
-  /* Signature accent: ink blue in light, bright logo blue in dark.
-     --on-accent is the readable text colour on a solid accent fill. */
-  --accent: #1d3f9e;
-  --accent-hover: #132c72;
-  --accent-soft: rgba(29, 63, 158, 0.12);
-  --accent-ring: rgba(29, 63, 158, 0.40);
-  --on-accent: #ffffff;
-  /* Selected / last-trade highlight fill. */
-  --mid: rgba(29, 63, 158, 0.10);
+  --color-blue: #1f63d6;
+  --color-blue-strong: #1752b3;
+  --color-buy: #0a7d72;
+  --color-buy-bg: #e6f4f1;
+  --color-buy-edge: #b5dcd5;
+  --color-bad: #b3261e;
+  --color-bad-bg: #fbe7e4;
+  --color-bad-edge: #ecc9c6;
+  --color-attention: #fff1c2;
+  --color-caution: #8a5a00;
+  --color-caution-bg: #fff4d6;
+  --color-caution-edge: #ecd9a0;
+  --color-request-bg: #eef5ff;
+  --color-request-edge: #c4d9fa;
 
-  /* Decorative background FX (subtle, derived from accent) */
-  --glow: color-mix(in srgb, var(--accent) 14%, transparent);
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 9px;
 
-  /* Ledger rules on the ladder: the heavy rule under the column header and
-     around the spread row. Solid ink on paper. */
-  --rule-heavy: var(--text);
-
-  /* Trade semantics.
-     -soft is the depth-bar fill: text on it uses --text-strong.
-     -faint is the row tint, badge and notice fill: side-coloured text on it
-     stays AA. */
-  --buy: #17774f;
-  --buy-soft: rgba(23, 119, 79, 0.28);
-  --buy-faint: rgba(23, 119, 79, 0.08);
-  --sell: #b03a26;
-  --sell-soft: rgba(176, 58, 38, 0.26);
-  --sell-faint: rgba(176, 58, 38, 0.08);
-  --warn: #d98a1f;
-  --warn-soft: rgba(217, 138, 31, 0.12);
-
-  /* Own-order slice inside a depth bar: the side colour at this alpha plus
-     a 1px side-coloured outline, quantities in --text-strong. */
-  --own-slice-alpha: 0.35;
-
-  /* Warm, ink-brown shadows: a blue cast reads as cold on paper. */
-  --elev-sm: 0 1px 2px rgba(40, 33, 20, 0.07);
-  --elev-md: 0 6px 20px rgba(40, 33, 20, 0.10);
-  --elev-lg: 0 18px 50px rgba(40, 33, 20, 0.16);
-  /* Menus and popovers. */
-  --shadow-pop: 0 18px 40px -18px rgba(40, 33, 20, 0.35);
-
-  /* Scrollbar thumb */
-  --thumb: color-mix(in srgb, var(--muted) 38%, transparent);
-  --thumb-hover: color-mix(in srgb, var(--muted) 70%, transparent);
-
-  color-scheme: light;
+  --shadow-pop: 0 8px 24px rgba(22, 32, 42, 0.16);
 }
 
-.dark {
-  --bg: #0a0f17;
-  --surface: #10161f;
-  --surface-2: #161e2a;
-  --surface-3: #1e2836;
-  --chip: #1b2533;
-  --text: #c4cedd;
-  --text-strong: #f3f6fb;
-  --muted: #8a96aa;
-  --faint: #7d8698;
-  --hairline: rgba(140, 170, 255, 0.09);
-  --hairline-strong: rgba(140, 170, 255, 0.18);
-  /* 0.52 rather than the canvas's 0.42: 0.42 measures 2.4:1 on the
-     surface, below the 3:1 floor for interactive borders. */
-  --ctl: rgba(140, 170, 255, 0.52);
-
-  --accent: #5b8cff;
-  --accent-hover: #85a9ff;
-  --accent-soft: rgba(91, 140, 255, 0.16);
-  --accent-ring: rgba(91, 140, 255, 0.45);
-  --on-accent: #06101f;
-  --mid: rgba(91, 140, 255, 0.16);
-
-  --glow: color-mix(in srgb, var(--accent) 24%, transparent);
-
-  /* The heavy ledger rule at reduced strength: solid --text glares on ink. */
-  --rule-heavy: color-mix(in srgb, var(--text) 38%, transparent);
-
-  --buy: #2fc489;
-  --buy-soft: rgba(47, 196, 137, 0.24);
-  --buy-faint: rgba(47, 196, 137, 0.10);
-  --sell: #f4675d;
-  --sell-soft: rgba(244, 103, 93, 0.24);
-  --sell-faint: rgba(244, 103, 93, 0.10);
-  --warn: #e8a13c;
-  --warn-soft: rgba(232, 161, 60, 0.14);
-
-  --elev-sm: 0 1px 2px rgba(0, 0, 0, 0.30);
-  --elev-md: 0 6px 20px rgba(0, 0, 0, 0.40);
-  --elev-lg: 0 18px 50px rgba(0, 0, 0, 0.55);
-  --shadow-pop: 0 18px 40px -16px rgba(0, 0, 0, 0.70);
-
-  color-scheme: dark;
-}
-
-/* ================================================================
-   Map tokens into Tailwind's theme (inline = utilities reference the
-   live var, so `.dark` swaps update every utility automatically).
-   ================================================================ */
-@theme inline {
-  --color-bg: var(--bg);
-  --color-surface: var(--surface);
-  --color-surface-2: var(--surface-2);
-  --color-surface-3: var(--surface-3);
-  --color-chip: var(--chip);
-  --color-text: var(--text);
-  --color-text-strong: var(--text-strong);
-  --color-muted: var(--muted);
-  --color-faint: var(--faint);
-  --color-hairline: var(--hairline);
-  --color-hairline-strong: var(--hairline-strong);
-  --color-ctl: var(--ctl);
-  --color-mid: var(--mid);
-
-  --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-accent-soft: var(--accent-soft);
-  --color-on-accent: var(--on-accent);
-
-  --color-buy: var(--buy);
-  --color-buy-soft: var(--buy-soft);
-  --color-sell: var(--sell);
-  --color-sell-soft: var(--sell-soft);
-  --color-buy-faint: var(--buy-faint);
-  --color-sell-faint: var(--sell-faint);
-  --color-warn: var(--warn);
-  --color-warn-soft: var(--warn-soft);
-
-  /* Display: the wordmark and the header ticker hero. */
-  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
-  /* Interface and numbers: a proportional face with tabular figures. The
-     owner rejected monospace numbers, so the mono slot maps to the same face. */
-  --font-sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
-
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-
-  --shadow-sm: var(--elev-sm);
-  --shadow-md: var(--elev-md);
-  --shadow-lg: var(--elev-lg);
-  --shadow-popover: var(--shadow-pop);
-
-  --animate-flash-buy: flashBuy 0.6s ease-out;
-  --animate-flash-sell: flashSell 0.6s ease-out;
-  --animate-pulse-soft: pulseSoft 2s ease-in-out infinite;
-  --animate-fade-in: fadeIn 0.18s ease-out;
-  --animate-sheet-up: sheetUp 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-  --animate-slide-in-right: slideInRight 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-  --animate-overlay-in: overlayIn 0.18s ease-out;
-}
-
-/* ================================================================
-   Base layer
-   ================================================================ */
 @layer base {
-  * {
-    border-color: var(--hairline);
-  }
-
   html,
   body,
   #root {
@@ -194,98 +46,37 @@
   }
 
   body {
-    background: var(--bg);
-    color: var(--text);
+    margin: 0;
+    background: var(--color-page);
+    color: var(--color-ink);
     font-family: var(--font-sans);
-    font-size: 13px;
-    line-height: 1.55;
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
   }
 
-  /* Tabular mono numerics wherever data is rendered */
-  .tnum {
-    font-variant-numeric: tabular-nums;
-    font-feature-settings: "tnum" 1;
+  button:not(:disabled) {
+    cursor: pointer;
   }
 
-  /* Visible, on-brand keyboard focus */
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--color-blue);
     outline-offset: 2px;
-    border-radius: 4px;
   }
 
-  ::selection {
-    background: var(--accent-soft);
-    color: var(--text-strong);
-  }
-
-  /* Thin token-coloured scrollbars. Scrolling panels add
-     `scrollbar-gutter-stable` so content never shifts when a bar appears. */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--thumb) transparent;
-  }
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-  ::-webkit-scrollbar-track,
-  ::-webkit-scrollbar-corner {
-    background: transparent;
-  }
-  ::-webkit-scrollbar-thumb {
-    background: var(--thumb);
-    border: 2px solid transparent;
-    border-radius: 8px;
-    background-clip: content-box;
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background: var(--thumb-hover);
-    background-clip: content-box;
+  /* No spinners: a number changes only when somebody types it. */
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
   }
 }
 
-/* ================================================================
-   Keyframes
-   ================================================================ */
-@keyframes flashBuy {
-  0% { color: var(--buy); }
-  100% { color: inherit; }
-}
-@keyframes flashSell {
-  0% { color: var(--sell); }
-  100% { color: inherit; }
-}
-@keyframes pulseSoft {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
-}
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(3px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@keyframes sheetUp {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
-}
-@keyframes slideInRight {
-  from { transform: translateX(100%); }
-  to { transform: translateX(0); }
-}
-@keyframes overlayIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-/* Respect reduced-motion globally */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation-duration: 0.001ms !important;
+    animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

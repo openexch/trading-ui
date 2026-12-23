@@ -1,208 +1,149 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useState, useCallback } from 'react';
+import { useCallback } from 'react';
 import { EV, track } from '../analytics';
-import type { OrderRequest, OrderType, TimeInForce } from '../types/market';
 import { apiErrorText, apiRequest, newIdempotencyKey } from '../api/gateway';
 import type { ApiErrorBody } from '../api/gateway';
 import { marketIdToApi } from '../api/marketId';
-import { findMarketBySymbol } from '../markets/marketStore';
-import { toWireMoney } from '../utils/money';
-import { formatRejectReason } from '../utils/rejectReasons';
 import { recordSubmit } from '../ledger/orderEvents';
-
-interface ApiState {
-  loading: boolean;
-  error: string | null;
-}
+import type { NewOrder } from '../page/ports';
 
 export interface ApiResponse {
   success: boolean;
   message: string;
-  /** Cancel only: the order is no longer open (404, or 409 NOT_OPEN, or a
-   *  re-offered NOT_OPEN), so the row can go. */
+  /** Cancel only: the order is no longer open (404 UNKNOWN_ORDER, 409
+   *  NOT_OPEN, or 200 with status NOT_OPEN), so the row can go. Not set for an accepted cancel. */
   gone?: boolean;
   /** HTTP status of a refusal (absent on success and on a network error). */
   status?: number;
   /** The gateway's machine code of a refusal (CORE_UNAVAILABLE, ...). */
   code?: string | null;
-  /** 504 OUTCOME_UNKNOWN: the command reached the core and no answer came.
-   *  It may have been applied: never present this as safe to retry. */
+  /** The command may have reached the core and no answer came. It may have
+   *  been applied: never present this as safe to send again. */
   outcomeUnknown?: boolean;
   /** 503 CORE_UNAVAILABLE: no core session, nothing was sent. */
   coreUnavailable?: boolean;
+  /** The core keeps this refusal under the idempotency key: a repeat with
+   *  the same key gets the same answer. */
+  keyFinal?: boolean;
+  /** Submit only: refused in this browser, no request was made. */
+  notSent?: boolean;
   /** Submit only: the gateway's orderId of an accepted order. */
   orderId?: string;
 }
 
+/** The 5xx answers that say nothing was applied. Any other one, a proxy's
+ *  own error page included, leaves the outcome open. */
+const NOT_APPLIED: ReadonlySet<string> = new Set([
+  'ADMISSION_CLOSED', 'CORE_UNAVAILABLE', 'OVERLOADED', 'AUTH_UNAVAILABLE', 'AUTH_BUSY',
+]);
+
+function isUnknown(status: number, error: ApiErrorBody): boolean {
+  if (status === 504 || error.code === 'OUTCOME_UNKNOWN') return true;
+  if (status === 408) return true;
+  // A core reason is a decision, also in a 500.
+  return status >= 500 && error.reason === null && !NOT_APPLIED.has(error.code ?? '');
+}
+
 /** The answer fields every refusal carries. Exported for tests. */
-export function refusalFields(status: number, error: ApiErrorBody): Pick<ApiResponse, 'status' | 'code' | 'outcomeUnknown' | 'coreUnavailable'> {
+export function refusalFields(
+  status: number, error: ApiErrorBody,
+): Pick<ApiResponse, 'status' | 'code' | 'outcomeUnknown' | 'coreUnavailable' | 'keyFinal'> {
   return {
     status,
     code: error.code,
-    outcomeUnknown: status === 504 || error.code === 'OUTCOME_UNKNOWN',
+    outcomeUnknown: isUnknown(status, error),
     coreUnavailable: status === 503 && error.code === 'CORE_UNAVAILABLE',
+    keyFinal: error.keyFinal,
   };
 }
 
-const SIDE_MAP: Record<string, string> = { BID: 'BUY', ASK: 'SELL' };
-
-/** Types that carry a limit price; the gateway refuses a price on the others. */
-const PRICED: ReadonlySet<OrderType> = new Set(['LIMIT', 'LIMIT_MAKER', 'STOP_LIMIT', 'ICEBERG']);
-const STOPPED: ReadonlySet<OrderType> = new Set(['STOP_LOSS', 'STOP_LIMIT']);
-
-/** An order the core would refuse for its shape, refused before sending. */
-export class OrderShapeError extends Error {}
-
-/**
- * The time in force sent for an order type. The gateway requires one and has
- * no default per type; the core admits (behaviour v3, its admission table):
- * - LIMIT: GTC, IOC, FOK, GTD (FOK is native on LIMIT only);
- * - MARKET: IOC (a market order never rests; IOC is its native time in force);
- * - LIMIT_MAKER, STOP_LOSS, STOP_LIMIT, TRAILING_STOP, ICEBERG: GTC, GTD.
- * Every other cell is 400 UNSUPPORTED_TIF. The forms offer every time in
- * force for every type: on MARKET the default GTC (and IOC) becomes IOC; any
- * other refused cell is refused here, never silently changed.
- * Exported for tests.
- */
-export function timeInForceFor(type: OrderType, chosen: TimeInForce | undefined): TimeInForce {
-  const tif = chosen ?? 'GTC';
-  if (type === 'MARKET') {
-    if (tif === 'GTC' || tif === 'IOC') return 'IOC';
-  } else if (type === 'LIMIT') {
-    return tif;
-  } else if (tif === 'GTC' || tif === 'GTD') {
-    return tif;
+/** The POST /api/v2/orders body. The gateway refuses a field a type does not
+ *  take, so only what the order has is sent; the user comes from the
+ *  credential. Exported for tests. */
+export function toOrderBody(order: NewOrder): Record<string, string> {
+  const body: Record<string, string> = {
+    marketId: marketIdToApi(order.marketId),
+    side: order.side === 'BID' ? 'BUY' : 'SELL',
+    type: order.type,
+    timeInForce: order.timeInForce,
+    quantity: order.quantity,
+    clientOrderId: order.clientOrderId,
+  };
+  for (const field of ['price', 'budget', 'stopPrice', 'trailingDelta', 'displayQuantity'] as const) {
+    const value = order[field];
+    if (value !== undefined) body[field] = value;
   }
-  throw new OrderShapeError(formatRejectReason('UNSUPPORTED_TIF'));
-}
-
-/** The POST /api/v2/orders body for a form order. Exported for tests.
- *  Throws when the market is not in the gateway's list, and an
- *  OrderShapeError for a time in force the order type does not take. */
-export function toOrderBody(order: OrderRequest): Record<string, unknown> {
-  const market = findMarketBySymbol(order.market);
-  if (!market) throw new Error(`unknown market ${order.market}`);
-  // No userId: the gateway takes the user from the credential.
-  const body: Record<string, unknown> = {
-    marketId: marketIdToApi(market.id),
-    side: SIDE_MAP[order.orderSide] ?? order.orderSide,
-    type: order.orderType,
-    // Required in v2: there is no default per type.
-    timeInForce: timeInForceFor(order.orderType, order.timeInForce),
-    // Money as exact decimal strings
-    quantity: toWireMoney(order.quantity),
-  };
-  if (PRICED.has(order.orderType)) body.price = toWireMoney(order.price);
-  if (STOPPED.has(order.orderType) && order.stopPrice) body.stopPrice = toWireMoney(order.stopPrice);
-  if (order.orderType === 'TRAILING_STOP' && order.trailingDelta) body.trailingDelta = toWireMoney(order.trailingDelta);
-  if (order.orderType === 'ICEBERG' && order.displayQuantity) body.displayQuantity = toWireMoney(order.displayQuantity);
   return body;
 }
 
-function refusal(status: number, error: ApiErrorBody): string {
-  return apiErrorText(error, status);
-}
-
 export function useApi() {
-  const [state, setState] = useState<ApiState>({ loading: false, error: null });
-
-  const submitOrder = useCallback(async (order: OrderRequest): Promise<ApiResponse> => {
-    setState({ loading: true, error: null });
-
+  const submitOrder = useCallback(async (order: NewOrder, signal?: AbortSignal): Promise<ApiResponse> => {
+    let body: Record<string, string>;
     try {
-      // 201 = the core accepted the order with its hold (PENDING_NEW); the
-      // matching engine's decision arrives later on the user stream.
-      const body = toOrderBody(order);
-      const sentAt = Date.now();
-      const res = await apiRequest<{ orderId?: string }>('/orders', {
+      body = toOrderBody(order);
+    } catch (err) {
+      return { success: false, notSent: true, message: err instanceof Error ? err.message : 'the order is not valid' };
+    }
+    const sentAt = Date.now();
+    try {
+      // 201: the core accepted the order with its hold. The matching engine's
+      // decision arrives later on the user stream.
+      const res = await apiRequest<{ orderId?: unknown } | null>('/orders', {
         method: 'POST',
-        idempotencyKey: newIdempotencyKey(),
+        idempotencyKey: order.idempotencyKey,
         body,
+        signal,
       });
-      if (res.ok) {
-        setState({ loading: false, error: null });
-        const orderId = typeof res.body?.orderId === 'string' ? res.body.orderId : undefined;
-        // The trail's gateway step: this browser's own record of the submit.
-        if (orderId) recordSubmit(orderId, { sentAt, roundTripMs: Date.now() - sentAt });
-        return { success: true, message: `Order accepted (${orderId ?? ''})`, orderId };
+      if (!res.ok) {
+        return { success: false, message: apiErrorText(res.error, res.status), ...refusalFields(res.status, res.error) };
       }
-      const error = refusal(res.status, res.error);
-      setState({ loading: false, error });
-      return { success: false, message: error, ...refusalFields(res.status, res.error) };
+      const orderId = res.body?.orderId;
+      if (typeof orderId !== 'string' || orderId === '') {
+        // Not the gateway's answer: whether the order exists is open.
+        return { success: false, message: 'the answer has no order id', status: res.status, outcomeUnknown: true };
+      }
+      // The trail's first step: this browser's own record of the submit.
+      recordSubmit(orderId, { sentAt, roundTripMs: Date.now() - sentAt });
+      return { success: true, message: `Order accepted (${orderId})`, orderId };
     } catch (err) {
+      // A failed fetch does not say whether the request left.
       const error = err instanceof Error ? err.message : 'Network error';
-      // A thrown fetch is the gateway being unreachable, which is different
-      // from the core refusing an order and is the one worth paging about.
-      // A shape refused before sending is neither.
-      if (!(err instanceof OrderShapeError)) {
-        track(EV.api_error, { operation: 'submit_order', reason: error.slice(0, 120) });
-      }
-      setState({ loading: false, error });
-      return { success: false, message: error };
+      track(EV.api_error, { operation: 'submit_order', reason: error.slice(0, 120) });
+      return { success: false, message: error, outcomeUnknown: true };
     }
   }, []);
 
-  const replaceOrder = useCallback(async (omsOrderId: string, price?: number, quantity?: number): Promise<ApiResponse> => {
-    setState({ loading: true, error: null });
-
-    const body: Record<string, string> = {};
-    if (price !== undefined && price > 0) body.price = toWireMoney(price);
-    if (quantity !== undefined && quantity > 0) body.quantity = toWireMoney(quantity);
-
-    try {
-      // 200 {status: PENDING_REPLACE}; the new price arrives as an order event.
-      const res = await apiRequest(`/orders/${encodeURIComponent(omsOrderId)}`, {
-        method: 'PUT',
-        idempotencyKey: newIdempotencyKey(),
-        body,
-      });
-      if (res.ok) {
-        setState({ loading: false, error: null });
-        return { success: true, message: 'Order updated' };
-      }
-      const error = refusal(res.status, res.error);
-      setState({ loading: false, error });
-      return { success: false, message: error, ...refusalFields(res.status, res.error) };
-    } catch (err) {
-      const error = err instanceof Error ? err.message : 'Network error';
-      track(EV.api_error, { operation: 'replace_order', reason: error.slice(0, 120) });
-      setState({ loading: false, error });
-      return { success: false, message: error };
-    }
-  }, []);
-
-  const cancelOrder = useCallback(async (omsOrderId: string): Promise<ApiResponse> => {
-    setState({ loading: true, error: null });
-
+  const cancelOrder = useCallback(async (orderId: string): Promise<ApiResponse> => {
     try {
       // Keyed, so the answer is exact (no re-offer ambiguity).
-      const res = await apiRequest<{ status?: string }>(`/orders/${encodeURIComponent(omsOrderId)}`, {
+      const res = await apiRequest<{ status?: string }>(`/orders/${encodeURIComponent(orderId)}`, {
         method: 'DELETE',
         idempotencyKey: newIdempotencyKey(),
       });
       if (res.ok) {
-        setState({ loading: false, error: null });
-        const notOpen = res.body?.status === 'NOT_OPEN';
-        return { success: true, message: notOpen ? 'Order is no longer open' : 'Order cancelled', gone: true };
+        // PENDING_CANCEL: the cancel is on its way and the order can still
+        // trade until the matching engine takes it off.
+        return res.body?.status === 'NOT_OPEN'
+          ? { success: true, message: 'Order is no longer open', gone: true }
+          : { success: true, message: 'Cancel sent' };
       }
-      // 404: unknown (the core keeps no terminal order). 409 NOT_OPEN: closed
+      // UNKNOWN_ORDER: the core keeps no terminal order. NOT_OPEN: closed
       // already. Both mean the row is stale. 409 AMEND_PENDING is still open.
-      const gone = res.status === 404 || (res.status === 409 && res.error.reason === 'NOT_OPEN');
-      const error = gone ? 'Order is no longer open' : refusal(res.status, res.error);
-      setState({ loading: false, error });
-      return { success: false, message: error, gone, ...refusalFields(res.status, res.error) };
+      const { code, reason } = res.error;
+      const gone = (res.status === 404 && code === 'NOT_FOUND' && reason === 'UNKNOWN_ORDER')
+        || (res.status === 409 && reason === 'NOT_OPEN');
+      const error = gone ? 'Order is no longer open' : apiErrorText(res.error, res.status);
+      const refusal = refusalFields(res.status, res.error);
+      // Any other 404 is not about this order (a proxy, a wrong route), so it
+      // does not say what became of it.
+      if (res.status === 404 && !gone) refusal.outcomeUnknown = true;
+      return { success: false, message: error, gone, ...refusal };
     } catch (err) {
       const error = err instanceof Error ? err.message : 'Network error';
       track(EV.api_error, { operation: 'cancel_order', reason: error.slice(0, 120) });
-      setState({ loading: false, error });
-      return { success: false, message: error };
+      return { success: false, message: error, outcomeUnknown: true };
     }
   }, []);
 
-  return {
-    ...state,
-    submitOrder,
-    replaceOrder,
-    cancelOrder,
-  };
+  return { submitOrder, cancelOrder };
 }
