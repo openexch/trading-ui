@@ -16,23 +16,30 @@ export interface HistoryPage<T> {
   eventSeq: number | null;
 }
 
-/** Read one page. Throws an Error with the text to show on a refusal. */
+/** A refused read. `retryAfterMs` is the gateway's own Retry-After. */
+export class HistoryError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly retryAfterMs: number | null,
+  ) {
+    super(message);
+  }
+}
+
+/** Read one page. Throws a HistoryError on a refusal, or what fetch throws. */
 export async function readHistoryPage<T>(
   route: '/orders/history' | '/fills',
   cursor: string | null,
-  unavailable: string,
+  orderId?: string,
 ): Promise<HistoryPage<T>> {
   const q = new URLSearchParams({ limit: String(HISTORY_PAGE_LIMIT) });
+  if (orderId !== undefined) q.set('orderId', orderId);
   if (cursor !== null) q.set('cursor', cursor);
   const res = await apiRequest<{ items?: unknown; nextCursor?: unknown; asOf?: { eventSeq?: unknown } }>(
     `${route}?${q.toString()}`,
   );
-  if (!res.ok) {
-    // 503 HISTORY_UNAVAILABLE / HISTORY_BUSY: the history projection cannot
-    // answer (or is not deployed).
-    if (res.status === 503) throw new Error(unavailable);
-    throw new Error(res.error.error ?? `Error ${res.status}`);
-  }
+  if (!res.ok) throw new HistoryError(res.error.error ?? `Error ${res.status}`, res.status, res.retryAfterMs ?? null);
   const items = Array.isArray(res.body?.items) ? (res.body!.items as T[]) : [];
   const next = res.body?.nextCursor;
   const seq = res.body?.asOf?.eventSeq;

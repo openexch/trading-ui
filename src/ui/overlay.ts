@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Shared machinery for the floating primitives (Menu, Popover, Dialog):
+ * Shared machinery for the floating primitives (Popover, Dialog):
  * focus helpers, focus trapping and return, outside-click dismissal, and
  * viewport-clamped placement next to an anchor element or a pointer position.
  */
@@ -195,11 +195,10 @@ export function usePlacement(
 
   return pos
     ? { position: 'fixed', top: pos.top, left: pos.left }
-    : { position: 'fixed', top: 0, left: 0, visibility: 'hidden' };
+    // Not `visibility: hidden`: focus moves in before the first measured
+    // render, and a browser gives no focus to a hidden element.
+    : { position: 'fixed', top: 0, left: 0, opacity: 0 };
 }
 
-/** Shared border, surface and shadow for floating panels. The `--ctl` and
- *  `--shadow-pop` tokens arrive with the new theme; until then the existing
- *  strong hairline and medium elevation stand in. */
-export const FLOATING_SURFACE =
-  'border border-[color:var(--ctl,var(--hairline-strong))] bg-surface text-text shadow-[var(--shadow-pop,var(--elev-md))]';
+/** Shared border, surface and shadow for floating panels. */
+export const FLOATING_SURFACE = 'border border-edge bg-surface text-ink shadow-pop';

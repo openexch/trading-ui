@@ -7,6 +7,7 @@
  */
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
+import { admissionStore } from './useAdmission';
 import { userStreamUrl, useUserStream, wsAuthProtocols } from './useUserStream';
 
 describe('useUserStream helpers', () => {
@@ -30,11 +31,15 @@ class FakeSocket {
   static all: FakeSocket[] = [];
   readyState = 0;
   onopen: (() => void) | null = null;
+  onmessage: ((e: { data: string }) => void) | null = null;
   onclose: ((e: { code: number; reason: string; wasClean: boolean }) => void) | null = null;
   constructor() {
     FakeSocket.all.push(this);
   }
-  send() {}
+  sent: string[] = [];
+  send(data: string) {
+    this.sent.push(data);
+  }
   close() {
     this.readyState = 3;
   }
@@ -141,6 +146,21 @@ describe('useUserStream reconnect', () => {
     expect(result.current.status).toBe('error');
   });
 
+  it('passes admission frames on, and reads the gates after each connect', async () => {
+    const refresh = vi.spyOn(admissionStore, 'refresh').mockImplementation(() => {});
+    const onAdmission = vi.fn();
+    renderHook(() => useUserStream({ token: 'tok', onOrderEvent: () => {}, onAdmission }));
+    act(() => last().open());
+    expect(refresh).toHaveBeenCalledTimes(1);
+    const send = (f: object) => last().onmessage?.({ data: JSON.stringify(f) });
+    send({ type: 'admission', marketId: '1', gate: 'SUSPENDED', reasons: ['ADMIN'], circuitBreaker: false });
+    send({ type: 'admission', gate: 'SUSPENDED', circuitBreaker: false });
+    expect(onAdmission.mock.calls).toEqual([[{ marketId: '1', gate: 'SUSPENDED', circuitBreaker: false }]]);
+    await failThenWait(1000);
+    act(() => last().open());
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
   it('opens nothing after sign-out during a slow retry', async () => {
     const { rerender } = start();
     await failFastAttempts();
@@ -150,5 +170,40 @@ describe('useUserStream reconnect', () => {
       await vi.advanceTimersByTimeAsync(600_000);
     });
     expect(sockets()).toBe(11);
+  });
+
+  it('gives up a socket that went silent, resumes after the last event, and leaves a quiet one alone', async () => {
+    const { result } = start();
+    act(() => last().open());
+    const first = last();
+    const pings = () => first.sent.filter(f => f === '{"op":"ping"}').length;
+    // Quiet for five minutes, but every ping is answered.
+    for (let s = 0, answered = 0; s < 300; s++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      for (; answered < pings(); answered++) first.onmessage?.({ data: '{"type":"pong","eventSeq":77}' });
+    }
+    expect(pings()).toBe(60);
+    expect(sockets()).toBe(1);
+    // Then nothing at all, and no close event.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(11_000);
+    });
+    expect(result.current.status).toBe('connected');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(result.current.status).toBe('disconnected');
+    expect(first.readyState).toBe(3);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(sockets()).toBe(2);
+    act(() => last().open());
+    expect(last().sent.map(f => JSON.parse(f))).toEqual([
+      { op: 'subscribe', channels: ['orders'], resume: { eventSeq: 77 } },
+    ]);
+    expect(result.current.status).toBe('connected');
   });
 });

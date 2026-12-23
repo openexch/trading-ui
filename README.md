@@ -4,16 +4,15 @@ Web-based trading interface for the Open Exchange ultra-low-latency matching eng
 
 ## Features
 
-- Real-time order book with depth visualization
-- Live trade feed via WebSocket
-- Interactive candlestick charts (lightweight-charts)
-- Order entry — limit, market, post-only, stop-loss, stop-limit, trailing stop, iceberg
-- Time-in-force options — GTC, IOC, FOK, GTD
-- Active orders panel with real-time status updates and cancel
-- Account management — balance display, deposit, and withdraw
-- Market statistics and ticker
-- Cluster administration panel
-- Responsive mobile layout
+- An order form that says in one sentence what the order will do, and afterwards what became of it
+- Orders for now or at your price, and stop, stop with a price, trailing stop, iceberg, post-only, IOC and FOK
+- A demo account with one button: no e-mail and no password
+- Live prices, recent trades and a candlestick chart, for any number of markets
+- Every order opens its path through the core and the matching engine, with times and log positions
+- Both engine clusters in the top bar, and an Engines page with their nodes, snapshots and elections
+- Layouts for the phone, the laptop and very wide screens
+
+[DESIGN.md](DESIGN.md) says why the page looks and behaves the way it does.
 
 ## Tech Stack
 
@@ -46,7 +45,6 @@ if you cannot bind privileged ports) with proxies configured for:
 | `/ws/v2` | `ws://localhost:8084` (user stream, `oe-stream`) |
 | `/ws` | `ws://localhost:8081` (market data, `oe-marketdata`) |
 | `/api/v2` | `http://localhost:8080` (REST gateway, `oe-gateway`) |
-| `/api/admin` | `http://localhost:8082` (admin gateway) |
 | `/api/candles` | `http://localhost:8081` (candles, `oe-marketdata`) |
 
 ### Build
@@ -72,19 +70,19 @@ ticks, price ranges) comes from `GET /api/v2/markets`.
 
 ```
 src/
-  components/
-    Chart/            — Candlestick chart
-    ConnectionStatus/ — WebSocket connection indicator
-    MarketSelector/   — Market pair picker
-    MarketStats/      — 24h ticker stats
-    OrderBook/        — Bid/ask depth display
-    OrderForm/        — Order entry form
-    OpenOrders/       — Active orders list
-    Trades/           — Recent trade feed
-  hooks/              — WebSocket, order book, trades, API hooks
-  pages/
-    AdminPage         — Cluster admin dashboard
-  types/              — TypeScript type definitions
+  page/        the trade page: layout, market data, market list, price list, chart card
+  orderform/   the order form
+  trading/     the form's rules: amounts, checks, what is sent, what became of it
+  orders/      my orders, an order's path, my balance
+  account/     the account window and menu
+  engines/     the strip in the top bar and the Engines page
+  components/  the chart
+  ledger/      engine status and order trail from the wire
+  hooks/       WebSocket and REST
+  api/         decoding of what the services send
+  markets/     the market list from the gateway
+  ui/          popover and dialog
+  analytics.ts
 ```
 
 ## Analytics (optional, off by default)
@@ -110,8 +108,8 @@ Three rules the implementation enforces, in `src/analytics.ts`:
 | **Never break the app** | This is the front end of an exchange. Every entry point is guarded, failures are swallowed, and the SDK is lazily imported so a blocked CDN cannot delay the order form. |
 
 Session recordings mask every input, and also every element tagged
-`data-ph-mask`: balances in the account drawer, and the price/quantity cells in
-open orders and order history. `maskAllInputs` does not cover those, because they
+`data-ph-mask`: balances, the amounts and prices of your orders, and the
+sentence and result in the order form. `maskAllInputs` does not cover those, because they
 are rendered as text rather than typed into a field. Do Not Track and Global
 Privacy Control both switch analytics off before any request is made.
 

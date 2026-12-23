@@ -101,7 +101,7 @@ function OpenDialog({
   return createPortal(
     <div
       ref={backdropRef}
-      className={`fixed inset-0 z-50 grid bg-black/50 motion-safe:animate-overlay-in ${
+      className={`fixed inset-0 z-50 grid bg-ink/40 ${
         sheet ? 'items-end' : 'place-items-center p-4'
       }`}
       onPointerDown={(e) => {
@@ -118,17 +118,17 @@ function OpenDialog({
         onKeyDown={onKeyDown}
         className={`flex w-full flex-col overflow-hidden border ${
           sheet
-            ? 'max-h-[85dvh] rounded-t-2xl border-b-0 pb-[env(safe-area-inset-bottom)]'
-            : 'max-h-[calc(100dvh-32px)] rounded-[14px]'
-        } border-[color:var(--ctl,var(--hairline-strong))] bg-surface text-text shadow-lg outline-none ${widthClass} ${className}`}
+            ? 'max-h-[85dvh] rounded-t-lg border-b-0 pb-[env(safe-area-inset-bottom)]'
+            : 'max-h-[calc(100dvh-32px)] rounded-lg'
+        } border-edge bg-surface text-ink shadow-pop outline-none ${widthClass} ${className}`}
       >
-        <div className="flex flex-none items-center gap-3.5 border-b border-hairline px-5 py-3">
+        <div className="flex flex-none items-center gap-3 px-5 pt-4 pb-2">
           <div className="flex min-w-0 flex-1 flex-col">
-            <h2 id={titleId} className="m-0 truncate font-display text-[20px] font-bold leading-tight text-text-strong">
+            <h2 id={titleId} className="m-0 text-[16px] font-semibold leading-7">
               {title}
             </h2>
             {description && (
-              <p id={descId} className="m-0 text-[12px] text-muted">
+              <p id={descId} className="m-0 text-[14px] leading-5 text-secondary">
                 {description}
               </p>
             )}
@@ -139,7 +139,7 @@ function OpenDialog({
               type="button"
               aria-label="Close"
               onClick={onClose}
-              className={`grid ${sheet ? 'h-11 w-11' : 'h-9 w-9'} flex-none cursor-pointer place-items-center rounded-lg border border-[color:var(--ctl,var(--hairline-strong))] bg-transparent text-[16px] text-text hover:border-accent`}
+              className={`grid ${sheet ? 'h-11 w-11' : 'h-9 w-9'} flex-none cursor-pointer place-items-center rounded-md border-0 bg-transparent text-[20px] text-secondary hover:text-ink`}
             >
               <span aria-hidden>&times;</span>
             </button>

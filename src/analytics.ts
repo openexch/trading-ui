@@ -26,6 +26,7 @@
  */
 
 import type { PostHogConfig } from 'posthog-js';
+import { HUGE_MIN, PHONE_MAX, WIDE_MIN } from './page/widths';
 
 type PostHogClient = Parameters<NonNullable<PostHogConfig['loaded']>>[0];
 
@@ -75,11 +76,19 @@ export const EV = {
   app_open: 'app_open',
   market_switch: 'market_switch',
   mobile_tab_switch: 'mobile_tab_switch',
-  theme_change: 'theme_change',
-  account_drawer_open: 'account_drawer_open',
+  engines_open: 'engines_open',
+
+  // The way to a first order, step by step. form_start is the first edit of
+  // the order form in a visit, account_open the account window appearing or
+  // moving to its next step ({ start, kind }, no kind for signing in),
+  // account_opened a new account ({ kind: 'guest' | 'own' }).
+  form_start: 'form_start',
+  price_pick: 'price_pick',
+  order_type_change: 'order_type_change',
+  account_open: 'account_open',
+  account_opened: 'account_opened',
 
   // Auth, outcomes only, never credentials
-  auth_modal_open: 'auth_modal_open',
   auth_submit: 'auth_submit',
   auth_success: 'auth_success',
   auth_failure: 'auth_failure',
@@ -89,6 +98,8 @@ export const EV = {
   order_submit: 'order_submit',
   order_accepted: 'order_accepted',
   order_rejected: 'order_rejected',
+  // Sent, and no answer came: the order may or may not exist.
+  order_unknown: 'order_unknown',
   order_cancel_submit: 'order_cancel_submit',
   order_cancel_result: 'order_cancel_result',
   order_filled: 'order_filled',
@@ -136,9 +147,10 @@ export function scrubMoney(props: Record<string, unknown>): Record<string, unkno
 
 function viewportBucket(): string {
   const w = window.innerWidth;
-  if (w <= 768) return 'mobile';
-  if (w < 1280) return 'tablet';
-  return 'desktop';
+  if (w <= PHONE_MAX) return 'phone';
+  if (w < WIDE_MIN) return 'base';
+  if (w < HUGE_MIN) return 'wide';
+  return 'huge';
 }
 
 /**
@@ -181,8 +193,7 @@ export function initAnalytics(): void {
           // maskAllInputs covers the order form's fields, but balances,
           // positions and open orders are rendered as TEXT, which no input
           // mask touches. Everything carrying a number a user would consider
-          // theirs is tagged data-ph-mask; see AccountDrawer, OpenOrders and
-          // OrderHistory.
+          // theirs is tagged data-ph-mask.
           maskTextSelector: '[data-ph-mask]',
           blockSelector: '[data-ph-block]',
           maskInputOptions: { password: true, email: true, textarea: true },
@@ -206,7 +217,6 @@ export function initAnalytics(): void {
             app: 'trading-ui',
             stack_version: STACK_VERSION_TAG,
             viewport: viewportBucket(),
-            color_scheme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
           });
           for (const [name, props] of queue.splice(0)) loaded.capture(name, props);
         },
@@ -235,7 +245,7 @@ export function track(event: EventName | string, props: Record<string, unknown> 
   initAnalytics();
 }
 
-/** Super properties that change mid-session (market, theme, signed-in state). */
+/** Super properties that change mid-session (market, signed-in state). */
 export function updateContext(props: Record<string, unknown>): void {
   ph?.register(scrubMoney(props));
 }

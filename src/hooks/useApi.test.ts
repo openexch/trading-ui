@@ -1,73 +1,108 @@
+// @vitest-environment jsdom
 // SPDX-License-Identifier: Apache-2.0
-/**
- * The POST /api/v2/orders body per order type, against the gateway's order
- * rules (docs/api.md 4.5: price only on LIMIT, LIMIT_MAKER, STOP_LIMIT and
- * ICEBERG; stopPrice on STOP_LOSS and STOP_LIMIT; trailingDelta on
- * TRAILING_STOP; displayQuantity on ICEBERG; timeInForce required) and the
- * core's time-in-force admission (IOC on LIMIT and MARKET, FOK on LIMIT
- * only, GTC and GTD on every type but MARKET).
- */
-import { describe, it, expect } from 'vitest';
-import { OrderShapeError, timeInForceFor, toOrderBody } from './useApi';
-import type { OrderRequest, OrderType, TimeInForce } from '../types/market';
-import '../test/markets';
+import { renderHook } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import type { NewOrder } from '../page/ports';
+import { clearSubmits, submitTimeOf } from '../ledger/orderEvents';
+import { toOrderBody, useApi } from './useApi';
 
-const order = (orderType: OrderType, over: Partial<OrderRequest> = {}): OrderRequest => ({
-  market: 'BTC-USD',
-  orderType,
-  orderSide: 'BID',
-  price: 65000,
-  quantity: 0.5,
-  stopPrice: 64000,
-  trailingDelta: 100,
-  displayQuantity: 0.1,
-  timestamp: 0,
-  ...over,
+const ORDER: NewOrder = {
+  marketId: 1, market: 'BTC-USD', side: 'BID', type: 'MARKET', timeInForce: 'IOC', quantity: '0.0022', budget: '100',
+  clientOrderId: '7a1d3c52-0f4e-4b8e-9c1a-2b3c4d5e6f70', idempotencyKey: '5b0e8f2a-3c1d-4e6f-9a7b-1c2d3e4f5a6b',
+};
+const answer = (status: number, body: unknown) =>
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })));
+const refusal = (code: string, reason: string | null = null, keyFinal = false) => ({ error: 'x', code, reason, detail: null, keyFinal });
+const api = () => renderHook(() => useApi()).result.current;
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  clearSubmits();
 });
 
-const base = { marketId: '1', side: 'BUY', quantity: '0.50000000' };
-
-describe('order body per type (form default time in force GTC)', () => {
-  const cases: [OrderType, Record<string, string>][] = [
-    ['LIMIT', { type: 'LIMIT', timeInForce: 'GTC', price: '65000.00000000' }],
-    ['MARKET', { type: 'MARKET', timeInForce: 'IOC' }],
-    ['LIMIT_MAKER', { type: 'LIMIT_MAKER', timeInForce: 'GTC', price: '65000.00000000' }],
-    ['STOP_LOSS', { type: 'STOP_LOSS', timeInForce: 'GTC', stopPrice: '64000.00000000' }],
-    ['STOP_LIMIT', { type: 'STOP_LIMIT', timeInForce: 'GTC', price: '65000.00000000', stopPrice: '64000.00000000' }],
-    ['TRAILING_STOP', { type: 'TRAILING_STOP', timeInForce: 'GTC', trailingDelta: '100.00000000' }],
-    ['ICEBERG', { type: 'ICEBERG', timeInForce: 'GTC', price: '65000.00000000', displayQuantity: '0.10000000' }],
-  ];
-  for (const [type, fields] of cases) {
-    it(`${type}: ${Object.keys(fields).join(', ')}`, () => {
-      expect(toOrderBody(order(type))).toEqual({ ...base, ...fields });
+describe('submitOrder', () => {
+  it('sends the exact texts, only the fields the order has, and its own key', async () => {
+    answer(201, { orderId: '1042', status: 'PENDING_NEW' });
+    expect(await api().submitOrder(ORDER)).toMatchObject({ success: true, orderId: '1042' });
+    const [url, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(/\/api\/v2\/orders$/);
+    expect(JSON.parse(init.body as string)).toEqual({
+      marketId: '1', side: 'BUY', type: 'MARKET', timeInForce: 'IOC', quantity: '0.0022', budget: '100', clientOrderId: ORDER.clientOrderId,
     });
-  }
+    expect((init.headers as Record<string, string>)['Idempotency-Key']).toBe(ORDER.idempotencyKey);
+    expect(submitTimeOf('1042')).not.toBeNull();
+    expect(toOrderBody({ ...ORDER, side: 'ASK', budget: undefined, stopPrice: '44000' })).toMatchObject({ side: 'SELL', stopPrice: '44000' });
+  });
+
+  it('a refusal is definite, with its reason in words', async () => {
+    answer(422, refusal('REJECTED', 'PRICE_COLLAR', true));
+    expect(await api().submitOrder(ORDER)).toMatchObject({
+      success: false, status: 422, outcomeUnknown: false, keyFinal: true, message: 'the price moved too far from the market',
+    });
+    answer(503, refusal('CORE_UNAVAILABLE'));
+    expect(await api().submitOrder(ORDER)).toMatchObject({ outcomeUnknown: false, coreUnavailable: true });
+    answer(500, refusal('INTERNAL', 'HOLD_FAULT'));
+    expect(await api().submitOrder(ORDER)).toMatchObject({ outcomeUnknown: false });
+  });
+
+  it('an answer that does not decide leaves the outcome open', async () => {
+    for (const [status, body] of [[504, refusal('OUTCOME_UNKNOWN')], [502, '<html>Bad gateway</html>'], [500, refusal('INTERNAL')],
+      [200, '<html></html>'], [201, {}]] as const) {
+      answer(status, body);
+      expect(await api().submitOrder(ORDER), String(status)).toMatchObject({ success: false, outcomeUnknown: true });
+    }
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    expect(await api().submitOrder(ORDER)).toMatchObject({ success: false, outcomeUnknown: true });
+  });
+
+  it('is ended by the signal, and the outcome is then open', async () => {
+    vi.stubGlobal('fetch', vi.fn((_: string, init: RequestInit) => new Promise((_ok, fail) => {
+      init.signal!.addEventListener('abort', () => fail(new DOMException('aborted', 'AbortError')));
+    })));
+    const end = new AbortController();
+    const answered = api().submitOrder(ORDER, end.signal);
+    expect((vi.mocked(fetch).mock.calls[0][1] as RequestInit).signal).toBe(end.signal);
+    end.abort();
+    expect(await answered).toMatchObject({ success: false, outcomeUnknown: true });
+  });
+
+  it('an order that cannot be written is not sent', async () => {
+    answer(201, {});
+    expect(await api().submitOrder({ ...ORDER, marketId: 0 })).toMatchObject({ success: false, notSent: true });
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });
 
-describe('time in force per type', () => {
-  const ALL: TimeInForce[] = ['GTC', 'IOC', 'FOK', 'GTD'];
-  const accepted: Record<OrderType, Partial<Record<TimeInForce, TimeInForce>>> = {
-    LIMIT: { GTC: 'GTC', IOC: 'IOC', FOK: 'FOK', GTD: 'GTD' },
-    MARKET: { GTC: 'IOC', IOC: 'IOC' },
-    LIMIT_MAKER: { GTC: 'GTC', GTD: 'GTD' },
-    STOP_LOSS: { GTC: 'GTC', GTD: 'GTD' },
-    STOP_LIMIT: { GTC: 'GTC', GTD: 'GTD' },
-    TRAILING_STOP: { GTC: 'GTC', GTD: 'GTD' },
-    ICEBERG: { GTC: 'GTC', GTD: 'GTD' },
-  };
-  for (const type of Object.keys(accepted) as OrderType[]) {
-    it(`${type}: sends ${JSON.stringify(accepted[type])}, refuses the rest before sending`, () => {
-      for (const tif of ALL) {
-        const want = accepted[type][tif];
-        if (want) expect(timeInForceFor(type, tif), `${type} ${tif}`).toBe(want);
-        else expect(() => timeInForceFor(type, tif), `${type} ${tif}`).toThrow(OrderShapeError);
-      }
-    });
-  }
-
-  it('a refused cell names the rule', () => {
-    expect(() => toOrderBody(order('MARKET', { timeInForce: 'FOK' }))).toThrow(
-      'this time in force is not available for this order type',
-    );
+describe('cancelOrder', () => {
+  it('an accepted cancel is only on its way: the order is not gone', async () => {
+    answer(200, { orderId: '1042', status: 'PENDING_CANCEL' });
+    const res = await api().cancelOrder('1042');
+    expect(res.success).toBe(true);
+    expect(res.gone).toBeUndefined();
+    expect(res.message).not.toContain('cancelled');
+  });
+  it('is gone on 200 NOT_OPEN, 404 UNKNOWN_ORDER and 409 NOT_OPEN', async () => {
+    answer(200, { orderId: '1042', status: 'NOT_OPEN' });
+    expect(await api().cancelOrder('1042')).toMatchObject({ success: true, gone: true });
+    answer(404, refusal('NOT_FOUND', 'UNKNOWN_ORDER'));
+    expect(await api().cancelOrder('1042')).toMatchObject({ success: false, gone: true });
+    answer(409, refusal('CONFLICT', 'NOT_OPEN'));
+    expect(await api().cancelOrder('1042')).toMatchObject({ success: false, gone: true });
+  });
+  it('another 404 does not say what became of the order', async () => {
+    for (const body of ['<html>Not found</html>', refusal('NOT_FOUND'), refusal('NOT_FOUND', 'UNKNOWN_MARKET'), refusal('OTHER', 'UNKNOWN_ORDER')]) {
+      answer(404, body);
+      expect(await api().cancelOrder('1042')).toMatchObject({ success: false, gone: false, outcomeUnknown: true });
+    }
+  });
+  it('is not gone on another refusal', async () => {
+    answer(409, refusal('CONFLICT', 'AMEND_PENDING'));
+    expect(await api().cancelOrder('1042')).toMatchObject({ success: false, gone: false, outcomeUnknown: false });
+  });
+  it('a lost connection leaves the outcome open', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    const res = await api().cancelOrder('1042');
+    expect(res).toMatchObject({ success: false, outcomeUnknown: true });
+    expect(res.gone).toBeUndefined();
   });
 });

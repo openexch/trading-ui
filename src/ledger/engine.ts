@@ -6,8 +6,8 @@
  *
  * Display telemetry, not user data. Every field the stream has no source
  * for is null on the wire, and anything missing or of the wrong type parses
- * to null here too: the UI prints a dash for null (DESIGN.md rule 14), so a
- * field the backend drops or renames degrades to a dash, never to a guess.
+ * to null here too: the UI prints a dash for null, so a field the backend
+ * drops or renames degrades to a dash, never to a guess.
  *
  * Units, as the gateway's API document defines them:
  * - commitPosition, appliedPosition, snapshot.position: cluster log
@@ -40,8 +40,18 @@ export interface NodeSnapshot {
   kind: string | null;
 }
 
+/** The machine a node runs on, as the operator of the engines names it. */
+export interface NodeMachine {
+  type: string | null;
+  vcpu: number | null;
+  memoryMiB: number | null;
+  zone: string | null;
+}
+
 export interface EngineNode {
   id: number;
+  /** Null when the server names no machine, or nothing about it. */
+  machine: NodeMachine | null;
   role: NodeRole | null;
   live: boolean | null;
   recovery: string | null;
@@ -144,6 +154,19 @@ function ids(v: unknown): number[] {
   return Array.isArray(v) ? v.map(int).filter((x): x is number => x !== null) : [];
 }
 
+/** A count of something a machine has: a whole number above zero. */
+function amount(v: unknown): number | null {
+  const n = int(v);
+  return n !== null && n > 0 ? n : null;
+}
+
+function machine(raw: unknown): NodeMachine | null {
+  const o = obj(raw);
+  if (!o) return null;
+  const m = { type: text(o.type), vcpu: amount(o.vcpu), memoryMiB: amount(o.memoryMiB), zone: text(o.zone) };
+  return Object.values(m).some(v => v !== null) ? m : null;
+}
+
 const ROLES: ReadonlySet<string> = new Set(['leader', 'follower', 'candidate', 'unreachable']);
 
 function role(v: unknown): NodeRole | null {
@@ -158,6 +181,7 @@ function node(raw: unknown): EngineNode | null {
   const s = obj(o.snapshot) ?? {};
   return {
     id,
+    machine: machine(o.machine),
     role: role(o.role),
     live: bool(o.live),
     recovery: text(o.recovery),
@@ -243,7 +267,7 @@ export function parseEngineFrame(raw: unknown): EngineStatus | null {
 }
 
 /** Parse an `election` frame; null when it is not one (or names no cluster,
- *  phase or time: a row without them could not be placed on the tape). */
+ *  phase or time: nothing could be said about it). */
 export function parseElectionFrame(raw: unknown): ElectionEvent | null {
   const o = obj(raw);
   if (!o || o.type !== 'election') return null;
@@ -272,25 +296,8 @@ export function leaderOf(c: EngineCluster): EngineNode | null {
   return c.nodes.find(n => n.id === c.leaderId) ?? null;
 }
 
-/** Display names. The core is the OMS and ledger cluster. */
+/** Display names. */
 export const CLUSTER_NAME: Readonly<Record<ClusterKey, string>> = {
   core: 'Core',
   matchingEngine: 'Matching engine',
 };
-export const CLUSTER_SHORT: Readonly<Record<ClusterKey, string>> = {
-  core: 'Core',
-  matchingEngine: 'ME',
-};
-
-/** Public repository of each cluster's code. */
-export const CLUSTER_REPO: Readonly<Record<ClusterKey, string>> = {
-  core: 'core',
-  matchingEngine: 'match',
-};
-
-/** A link to a build commit in the cluster's public repository, or null
- *  when the value is not a commit sha (never link to a guess). */
-export function commitUrl(cluster: ClusterKey, sha: string | null): string | null {
-  if (sha === null || !/^[0-9a-f]{7,40}$/i.test(sha)) return null;
-  return `https://github.com/openexch/${CLUSTER_REPO[cluster]}/commit/${sha.toLowerCase()}`;
-}

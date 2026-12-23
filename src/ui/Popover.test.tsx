@@ -40,6 +40,20 @@ describe('Popover', () => {
     expect(active()).toBe(screen.getByLabelText('Stop price'));
   });
 
+  // jsdom gives focus to a hidden element; a browser does not.
+  it('is not hidden at the moment focus moves in', () => {
+    let visibility: string | undefined;
+    const onFocus = (e: FocusEvent) => {
+      const pop = (e.target as HTMLElement).closest<HTMLElement>('[role="dialog"]');
+      if (pop) visibility = pop.style.visibility;
+    };
+    document.addEventListener('focusin', onFocus);
+    render(<Harness />);
+    openIt();
+    document.removeEventListener('focusin', onFocus);
+    expect(visibility).toBe('');
+  });
+
   it('traps Tab and Shift+Tab inside', () => {
     render(<Harness />);
     openIt();

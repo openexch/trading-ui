@@ -12,11 +12,18 @@ export interface Market {
    *  its code when no long name is known. */
   name: string;
   /** Engine price grid (match MarketConfig): orders must land on a tick
-   *  inside [minPrice, maxPrice] or the engine rejects them (PRICE_OFF_TICK /
-   *  PRICE_OUT_OF_RANGE). The order form snaps and validates against these. */
+   *  inside [minPrice, maxPrice] or they are refused. The order form snaps
+   *  and validates against these. */
   tickSize: number;
   minPrice: number;
   maxPrice: number;
+  /** Order limits as exact decimal text (trading/units.ts reads them). A
+   *  quantity is a whole number of lots; notional is quote money. */
+  lotSize: string;
+  minQuantity: string;
+  maxQuantity: string;
+  minNotional: string;
+  maxNotional: string;
 }
 
 export interface BookLevel {
@@ -252,21 +259,6 @@ export interface UserOrder {
   remainingQuantity: number;
   filledQuantity: number;
   status: OrderStatus;
-  timestamp: number;
-}
-
-// No userId: identity comes from the credential; the gateway derives it.
-export interface OrderRequest {
-  market: string;
-  orderType: OrderType;
-  orderSide: OrderSide;
-  price: number;
-  quantity: number;
-  totalPrice?: number;
-  timeInForce?: TimeInForce;
-  stopPrice?: number;
-  trailingDelta?: number;
-  displayQuantity?: number;
   timestamp: number;
 }
 

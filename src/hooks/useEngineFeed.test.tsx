@@ -2,18 +2,16 @@
 // @vitest-environment jsdom
 /**
  * The anonymous engine feed against a fake socket: today's server (the
- * first frame must be auth, so it closes 1008) leaves the signed-out screen
- * exactly as before; a server that offers the engine channel fills it.
+ * first frame must be auth, so it closes 1008) leaves nothing to show; a
+ * server that offers the engine channel fills the store.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 import { useEffect } from 'react';
 import { ENGINE_CHANNEL, startEngineFeed, useEngineFeed } from './useEngineFeed';
 import type { EngineFeedStatus } from './useEngineFeed';
-import { createEngineStore, useEngine } from '../ledger/engineStore';
-import type { EngineStore } from '../ledger/engineStore';
-import { EnginesPanel } from '../terminal/panels/EnginesPanel';
-import type { SlotChrome } from '../terminal/layout/SideColumn';
+import { engineStore, shownStatus } from '../ledger/engineStore';
+import { admissionStore } from './useAdmission';
 import { engineFrame } from '../test/engine';
 
 class FakeSocket {
@@ -166,46 +164,47 @@ describe('startEngineFeed', () => {
   });
 });
 
-const chrome: SlotChrome = { slot: 0, position: 'top', picker: () => <span>Panel</span> };
-
-/** The App's wiring signed out: the feed fills a store, live follows the feed. */
-function SignedOut({ store }: { store: EngineStore }) {
-  const status = useEngineFeed(true, store.engine, store.election);
-  useEffect(() => store.setLive(status === 'live'), [status, store]);
-  const s = useEngine(store);
-  return <EnginesPanel chrome={chrome} signedIn={false} state={s} now={2_000} />;
+/** The page's wiring signed out: the feed fills the store, live follows it. */
+function SignedOut() {
+  const status = useEngineFeed(true, engineStore.engine, engineStore.election);
+  useEffect(() => engineStore.setLive(status === 'live'), [status]);
+  return null;
 }
 
-describe('signed-out Engines panel', () => {
-  beforeEach(() => vi.stubGlobal('WebSocket', Impl));
+describe('useEngineFeed', () => {
+  beforeEach(() => {
+    vi.stubGlobal('WebSocket', Impl);
+    engineStore.reset();
+  });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("against today's server: the same sign-in note and dashes as before", () => {
-    const store = createEngineStore();
-    const { container } = render(<SignedOut store={store} />);
+  it('a server that refuses the feed leaves nothing to show and reads no gates', () => {
+    const refresh = vi.spyOn(admissionStore, 'refresh').mockImplementation(() => {});
+    render(<SignedOut />);
     act(() => {
       last().open();
       last().serverClose(1008);
     });
-    expect(container.textContent).toContain("Engine status rides your account's stream: sign in to see it live.");
-    expect(container.querySelectorAll('[data-engine-node]')).toHaveLength(0);
-    expect(container.querySelector('[data-engine-bridge]')!.textContent).not.toMatch(/[0-9]/);
-    act(() => {
-      vi.advanceTimersByTime(10 * 60_000);
-    });
-    expect(FakeSocket.all).toHaveLength(1);
+    expect(shownStatus(engineStore.get())).toBeNull();
+    expect(refresh).not.toHaveBeenCalled();
   });
 
-  it('against a server with the anonymous engine channel: live values, no sign-in note', () => {
-    const store = createEngineStore();
-    const { container } = render(<SignedOut store={store} />);
-    act(() => {
-      last().open();
-      last().frame({ type: 'subscribed', channels: ['engine'] });
-      last().frame(engineFrame());
-    });
-    expect(container.textContent).not.toContain('sign in to see it live');
-    expect(container.querySelectorAll('[data-engine-node]').length).toBeGreaterThan(0);
-    expect(container.querySelector('[data-engine-bridge]')!.textContent).toMatch(/880/);
+  it('fills the store, and reads the admission gates after each accepted connection', () => {
+    const refresh = vi.spyOn(admissionStore, 'refresh').mockImplementation(() => {});
+    render(<SignedOut />);
+    const accept = () =>
+      act(() => {
+        last().open();
+        last().frame({ type: 'subscribed', channels: ['engine'] });
+        last().frame(engineFrame());
+      });
+    accept();
+    expect(shownStatus(engineStore.get())?.bridge.consumedJournalSeq).toBe(880);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    act(() => last().serverClose(1001));
+    expect(shownStatus(engineStore.get())).toBeNull();
+    act(() => void vi.advanceTimersByTime(1000));
+    accept();
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 });

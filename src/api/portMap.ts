@@ -14,7 +14,6 @@ export type PortMapLineId =
   | 'deposit'
   | 'withdraw'
   | 'place'
-  | 'amend'
   | 'cancel'
   | 'open-orders-seed'
   | 'history'
@@ -47,17 +46,16 @@ export const PORT_MAP: readonly PortMapLine[] = [
   { id: 'deposit', v1: 'POST /api/v1/accounts/{userId}/deposit', v2: 'POST /api/v2/balances/deposit (Idempotency-Key)', where: 'api/demoTransfers.ts' },
   { id: 'withdraw', v1: 'POST /api/v1/accounts/{userId}/withdraw', v2: 'POST /api/v2/balances/withdraw (Idempotency-Key)', where: 'api/demoTransfers.ts' },
   { id: 'place', v1: 'POST /api/v1/orders', v2: 'POST /api/v2/orders (Idempotency-Key)', where: 'hooks/useApi.ts' },
-  { id: 'amend', v1: 'PUT /api/v1/orders/{id}', v2: 'PUT /api/v2/orders/{orderId} (Idempotency-Key, PENDING_REPLACE)', where: 'hooks/useApi.ts' },
   { id: 'cancel', v1: 'DELETE /api/v1/orders/{id}', v2: 'DELETE /api/v2/orders/{orderId} (404 and 409 handled)', where: 'hooks/useApi.ts' },
   { id: 'open-orders-seed', v1: 'GET /api/v1/orders', v2: 'GET /api/v2/orders', where: 'hooks/useOrders.ts' },
   { id: 'history', v1: 'GET /api/v1/orders/history?limit&offset', v2: 'GET /api/v2/orders/history (cursor)', where: 'hooks/useOrderHistory.ts' },
-  { id: 'fills', v1: 'GET /api/v1/executions?limit&offset', v2: 'GET /api/v2/fills (cursor)', where: 'hooks/useExecutions.ts' },
+  { id: 'fills', v1: 'GET /api/v1/executions?limit&offset', v2: 'GET /api/v2/fills (cursor)', where: 'hooks/useOrderHistory.ts, orders/progress.ts' },
   { id: 'stream', v1: '/ws/v1, bearer subprotocol, subscribe orders', v2: '/ws/v2 on oe-stream, bearer subprotocol, heartbeat, resume, resync', where: 'hooks/useUserStream.ts' },
   { id: 'market-switch', v1: 'market /ws, a new subscribe on a market switch', v2: 'oe-marketdata /ws, one connection, subscribe replaces', where: 'hooks/useWebSocket.ts' },
   { id: 'book', v1: 'BOOK_SNAPSHOT, BOOK_DELTA (numbers)', v2: 'oe-marketdata BOOK_SNAPSHOT, BOOK_DELTA (decimal strings, refresh on a chain break)', where: 'api/marketFrames.ts, hooks/useOrderBook.ts' },
   { id: 'tape', v1: 'TRADES_BATCH (aggregated)', v2: 'oe-marketdata TRADES_BATCH (one entry per trade, decimal strings)', where: 'api/marketFrames.ts, hooks/useTrades.ts' },
-  { id: 'candles-1m', v1: 'CANDLE_HISTORY, CANDLE_UPDATE 1m on the market /ws', v2: 'oe-marketdata CANDLE_HISTORY, CANDLE_UPDATE 1m', where: 'api/marketFrames.ts, App.tsx' },
-  { id: 'candles-5m', v1: 'GET /api/candles (intervals other than 1m)', v2: 'oe-marketdata GET /api/candles (marketId, interval, limit required)', where: 'App.tsx' },
+  { id: 'candles-1m', v1: 'CANDLE_HISTORY, CANDLE_UPDATE 1m on the market /ws', v2: 'oe-marketdata CANDLE_HISTORY, CANDLE_UPDATE 1m', where: 'api/marketFrames.ts, page/useMarketFeed.ts' },
+  { id: 'candles-5m', v1: 'GET /api/candles (intervals other than 1m)', v2: 'oe-marketdata GET /api/candles (marketId, interval, limit required)', where: 'page/useMarketFeed.ts' },
   { id: 'tickers', v1: 'TICKER_STATS, TICKERS', v2: 'oe-marketdata TICKER_STATS, TICKERS (decimal strings)', where: 'api/marketFrames.ts, hooks/useMarketTickers.ts' },
   { id: 'markets', v1: 'the static market table (types/market.ts)', v2: 'GET /api/v2/markets', where: 'markets/marketStore.ts' },
 ];

@@ -7,6 +7,10 @@ import type { ApiOrder, ConnectionStatus } from '../types/market';
 import { parseElectionFrame, parseEngineFrame } from '../ledger/engine';
 import type { ElectionEvent, EngineStatus } from '../ledger/engine';
 import { notifyFillsGap } from './fillsGap';
+import { admissionStore, parseAdmission } from './useAdmission';
+import type { AdmissionFrame } from './useAdmission';
+import { watchSocket } from './socketWatch';
+import type { SocketWatch } from './socketWatch';
 
 interface UseUserStreamOptions {
   /** Bearer token; null = signed out, the socket stays closed. */
@@ -30,6 +34,9 @@ interface UseUserStreamOptions {
   onEngine?: (status: EngineStatus) => void;
   /** An `election` frame: a leader election's start or end. */
   onElection?: (event: ElectionEvent) => void;
+  /** An `admission` frame: whether new orders are taken, on every market
+   *  (marketId "0") or on one. */
+  onAdmission?: (frame: AdmissionFrame) => void;
 }
 
 /** Attempts with a growing delay; after them the stream is retried at the
@@ -40,7 +47,6 @@ const MAX_RECONNECT_DELAY = 30000;
 /** Added to the longest delay, up to this share of it, so that clients cut
  *  off together do not come back together. */
 const RECONNECT_JITTER = 0.25;
-const PING_INTERVAL = 30000;
 /** Close code of oe-stream when a slow client hits its queue bound. */
 const CLOSE_RESYNC = 4001;
 /** Close code of oe-stream, and its reasons that say the token itself is no
@@ -87,12 +93,13 @@ export function useUserStream({
   onFillsGap = notifyFillsGap,
   onEngine,
   onElection,
+  onAdmission,
 }: UseUserStreamOptions) {
   const [status, setStatus] = useState<ConnectionStatus>('disconnected');
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectAttemptRef = useRef(0);
   const reconnectTimeoutRef = useRef<number | null>(null);
-  const pingIntervalRef = useRef<number | null>(null);
+  const watchRef = useRef<SocketWatch | null>(null);
   const tokenRef = useRef(token);
   const lastSeqRef = useRef<number | null>(null);
   const resumeRef = useRef(resume);
@@ -117,6 +124,8 @@ export function useUserStream({
   onEngineRef.current = onEngine;
   const onElectionRef = useRef(onElection);
   onElectionRef.current = onElection;
+  const onAdmissionRef = useRef(onAdmission);
+  onAdmissionRef.current = onAdmission;
 
   const seen = useCallback((seq: number | null) => {
     if (seq !== null && (lastSeqRef.current === null || seq > lastSeqRef.current)) lastSeqRef.current = seq;
@@ -127,10 +136,8 @@ export function useUserStream({
       clearTimeout(reconnectTimeoutRef.current);
       reconnectTimeoutRef.current = null;
     }
-    if (pingIntervalRef.current !== null) {
-      clearInterval(pingIntervalRef.current);
-      pingIntervalRef.current = null;
-    }
+    watchRef.current?.stop();
+    watchRef.current = null;
   }, []);
 
   const disconnect = useCallback(() => {
@@ -190,8 +197,13 @@ export function useUserStream({
         if (event) onElectionRef.current?.(event);
         return;
       }
-      // subscribed, fill, balance, admission: not used by this UI (fills
-      // are read through REST, balances are polled).
+      case 'admission': {
+        const admission = parseAdmission(frame);
+        if (admission) onAdmissionRef.current?.(admission);
+        return;
+      }
+      // subscribed, fill, balance: not used by this UI (fills and balances
+      // are read through REST).
       default:
         return;
     }
@@ -228,12 +240,26 @@ export function useUserStream({
         connectedBeforeRef.current = true;
         ws.send(JSON.stringify(sub));
         onConnectedRef.current?.();
-        pingIntervalRef.current = window.setInterval(() => {
-          if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ op: 'ping' }));
-        }, PING_INTERVAL);
+        // A gate that moved before this connection sent it no frame.
+        admissionStore.refresh();
+        watchRef.current = watchSocket({
+          ping: () => {
+            if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ op: 'ping' }));
+          },
+          silent: () => {
+            // Its own close event may come minutes later, or never. The next
+            // connection resumes after the last event this one brought.
+            ws.onclose = null;
+            ws.onmessage = null;
+            ws.onerror = null;
+            ws.close();
+            closed({ code: 1006, reason: 'no answer', wasClean: false });
+          },
+        });
       };
 
       ws.onmessage = (event) => {
+        if (wsRef.current === ws) watchRef.current?.heard();
         try {
           const frame = JSON.parse(event.data) as unknown;
           if (frame && typeof frame === 'object' && !Array.isArray(frame)) handleFrame(frame as Record<string, unknown>);
@@ -242,7 +268,7 @@ export function useUserStream({
         }
       };
 
-      ws.onclose = (event) => {
+      const closed = (event: Pick<CloseEvent, 'code' | 'reason' | 'wasClean'>) => {
         setStatus('disconnected');
         // Not for every slow retry: a long outage would send one per user
         // every 30 s.
@@ -294,6 +320,7 @@ export function useUserStream({
           }
         );
       };
+      ws.onclose = closed;
 
       ws.onerror = () => {
         setStatus('error');

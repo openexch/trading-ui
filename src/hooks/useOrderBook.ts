@@ -1,25 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import type { OrderBook, BookSnapshotMessage, BookDeltaMessage, BookLevel } from '../types/market';
-
-export type ChangeType = 'new' | 'update';
-
-export interface LevelChange {
-  type: ChangeType;
-  side: 'bid' | 'ask';
-  timestamp: number;
-}
-
-// Convert price to string key for consistent Map lookups (avoids floating-point precision issues)
-export const priceKey = (price: number): string => (price ?? 0).toFixed(8);
 
 const INITIAL_ORDER_BOOK: OrderBook = {
   bids: [],
   asks: [],
   lastUpdate: 0,
 };
-
-const ANIMATION_DURATION = 500; // ms
 
 // Bound on deltas buffered while awaiting the stitching snapshot.
 const MAX_PENDING_DELTAS = 256;
@@ -36,8 +23,6 @@ const MAX_PENDING_DELTAS = 256;
  */
 export function useOrderBook(onResync?: () => void) {
   const [orderBook, setOrderBook] = useState<OrderBook>(INITIAL_ORDER_BOOK);
-  const [levelChanges, setLevelChanges] = useState<Map<string, LevelChange>>(new Map());
-  const pendingClearsRef = useRef<Set<string>>(new Set());
   // Current applied book version (0 = legacy/no versioning upstream).
   const bookVersionRef = useRef(0);
   // True while we buffer deltas waiting for a snapshot to stitch against.
@@ -46,37 +31,6 @@ export function useOrderBook(onResync?: () => void) {
   const onResyncRef = useRef(onResync);
   onResyncRef.current = onResync;
 
-  // Clear changes after animation duration
-  useEffect(() => {
-    if (levelChanges.size === 0) return;
-
-    const now = Date.now();
-    const timeouts: ReturnType<typeof setTimeout>[] = [];
-
-    levelChanges.forEach((change, key) => {
-      if (pendingClearsRef.current.has(key)) return;
-      pendingClearsRef.current.add(key);
-
-      const elapsed = now - change.timestamp;
-      const remaining = Math.max(0, ANIMATION_DURATION - elapsed);
-
-      const timeout = setTimeout(() => {
-        setLevelChanges(prev => {
-          const next = new Map(prev);
-          next.delete(key);
-          return next;
-        });
-        pendingClearsRef.current.delete(key);
-      }, remaining);
-
-      timeouts.push(timeout);
-    });
-
-    return () => {
-      timeouts.forEach(t => clearTimeout(t));
-    };
-  }, [levelChanges]);
-
   const adoptSnapshot = useCallback((message: BookSnapshotMessage) => {
     setOrderBook({
       bids: message.bids,
@@ -84,9 +38,6 @@ export function useOrderBook(onResync?: () => void) {
       lastUpdate: message.timestamp,
     });
     bookVersionRef.current = message.bookVersion ?? 0;
-    // Clear changes on full snapshot
-    setLevelChanges(new Map());
-    pendingClearsRef.current.clear();
   }, []);
 
   const handleBookSnapshot = useCallback((message: BookSnapshotMessage) => {
@@ -120,9 +71,6 @@ export function useOrderBook(onResync?: () => void) {
   // through a ref from handleBookSnapshot's stitching to avoid definition-
   // order coupling inside the hook.
   const applyDelta = useCallback((message: BookDeltaMessage) => {
-    const newChanges = new Map<string, LevelChange>();
-    const now = Date.now();
-
     setOrderBook((prev) => {
       const newBids = [...prev.bids];
       const newAsks = [...prev.asks];
@@ -130,7 +78,6 @@ export function useOrderBook(onResync?: () => void) {
       for (const change of message.changes) {
         const levels = change.side === 'BID' ? newBids : newAsks;
         const isBid = change.side === 'BID';
-        const key = priceKey(change.price);
 
         if (change.updateType === 'DELETE_LEVEL') {
           // Remove the level
@@ -147,12 +94,6 @@ export function useOrderBook(onResync?: () => void) {
               quantity: change.quantity,
               orderCount: change.orderCount,
             };
-            // Track update
-            newChanges.set(key, {
-              type: 'update',
-              side: isBid ? 'bid' : 'ask',
-              timestamp: now,
-            });
           }
         } else {
           // NEW_LEVEL - insert at correct position
@@ -177,13 +118,6 @@ export function useOrderBook(onResync?: () => void) {
           }
           levels.splice(insertIdx, 0, newLevel);
 
-          // Track new level
-          newChanges.set(key, {
-            type: 'new',
-            side: isBid ? 'bid' : 'ask',
-            timestamp: now,
-          });
-
           // Retention cap. Must be DEEPER than the rendered depth (20):
           // the server diffs top-of-book windows, so after a DELETE the
           // backfill level arrives as NEW_LEVEL — with a cap equal to the
@@ -203,22 +137,8 @@ export function useOrderBook(onResync?: () => void) {
       };
     });
 
-    // Merge new changes
-    if (newChanges.size > 0) {
-      setLevelChanges(prev => {
-        const merged = new Map(prev);
-        newChanges.forEach((change, key) => {
-          merged.set(key, change);
-          pendingClearsRef.current.delete(key); // Reset clear timer
-        });
-        return merged;
-      });
-    }
-
     bookVersionRef.current = message.bookVersion ?? 0;
   }, []);
-
-
 
   // handleBookDelta is the chain gate in front of applyDelta.
   const handleBookDelta = useCallback((message: BookDeltaMessage) => {
@@ -260,14 +180,19 @@ export function useOrderBook(onResync?: () => void) {
   const deltaGateRef = useRef<typeof handleBookDelta | null>(null);
   deltaGateRef.current = handleBookDelta;
 
-  const resetOrderBook = useCallback(() => {
-    setOrderBook(INITIAL_ORDER_BOOK);
-    setLevelChanges(new Map());
-    pendingClearsRef.current.clear();
+  /** A new connection: the version chain starts over with its snapshot, and
+   *  the levels on screen stay until that snapshot replaces them. */
+  const awaitSnapshot = useCallback(() => {
     bookVersionRef.current = 0;
     awaitingSnapshotRef.current = true;
     pendingDeltasRef.current = [];
   }, []);
 
-  return { orderBook, levelChanges, handleBookSnapshot, handleBookDelta, resetOrderBook };
+  /** Another market: nothing of the old book may stay. */
+  const resetOrderBook = useCallback(() => {
+    setOrderBook(INITIAL_ORDER_BOOK);
+    awaitSnapshot();
+  }, [awaitSnapshot]);
+
+  return { orderBook, handleBookSnapshot, handleBookDelta, awaitSnapshot, resetOrderBook };
 }

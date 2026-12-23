@@ -6,6 +6,17 @@ interface) are documented here. The stack (`match`, `oms`, `admin-gateway`,
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+- A new trade page built around the order form: it is always on screen, says in
+  a sentence what an order will do and then what became of it. Prices, recent
+  trades, the chart, orders and balances stand around it in four layouts, from
+  the phone to very wide screens. A demo account opens with one button, the
+  market list has a search, each order opens its path through the core and the
+  matching engine, and the engines have a page of their own. The depth ladder,
+  the movable panels, the themes and one-click trading are gone.
+
 ## [0.5.0-beta] - 2026-07-27
 
 The durability release. For the trading UI the change is a subtraction: the

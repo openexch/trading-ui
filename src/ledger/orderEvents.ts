@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Two small session records the order trail reads.
+ * Two small session records an order's path reads.
  *
- * - Own submit times: the gateway step of a trail has no log position and
- *   no server time ("accepted by the gateway" is the client's own record):
- *   the browser's clock when the POST went out and how long the answer
- *   took, kept per orderId for the orders placed in this page session.
+ * - Own submit times: the "Sent" step has no log position and no server
+ *   time. It is the browser's clock when the POST went out and how long the
+ *   answer took, kept per orderId for the orders sent in this visit.
  * - Order events: the user stream's `order` frames, by orderId, so an open
- *   trail reads its order again when the order changes.
+ *   path reads its order again when the order changes.
  */
 
 export interface SubmitTime {

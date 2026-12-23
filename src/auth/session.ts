@@ -2,9 +2,9 @@
 /**
  * Module-level auth session store (the gateway's demo auth).
  *
- * Holds the current `{token, userId, username}` session, persisted in
- * localStorage (same pattern as useTheme's `oe-theme` key) with a
- * subscribe/notify surface so React can re-render on changes;
+ * Holds the current `{token, userId, username, guest}` session, persisted in
+ * localStorage with a subscribe/notify surface so React can re-render on
+ * changes;
  * AuthContext bridges it via useSyncExternalStore.
  *
  * Dev/test fallback: when VITE_AUTH_TOKEN is set (it is NOT set in
@@ -16,6 +16,9 @@ export interface Session {
   token: string;
   userId: number;
   username: string;
+  /** True for an account opened with one button. Nobody knows its password,
+   *  so this session is the only way into it. */
+  guest: boolean;
 }
 
 const STORAGE_KEY = 'oe.session';
@@ -35,7 +38,7 @@ function readStored(): Session | null {
       typeof parsed.userId === 'number' &&
       typeof parsed.username === 'string'
     ) {
-      return { token: parsed.token, userId: parsed.userId, username: parsed.username };
+      return { token: parsed.token, userId: parsed.userId, username: parsed.username, guest: parsed.guest === true };
     }
     return null;
   } catch {
@@ -48,7 +51,7 @@ function envFallback(): Session | null {
   const token: string | undefined = import.meta.env.VITE_AUTH_TOKEN;
   if (!token) return null;
   const m = /^dev:(\d+)$/.exec(token);
-  return { token, userId: m ? Number(m[1]) : 1, username: 'dev' };
+  return { token, userId: m ? Number(m[1]) : 1, username: 'dev', guest: false };
 }
 
 function compute(): Session | null {
@@ -72,7 +75,8 @@ export function loadSession(): Session | null {
     !loaded ||
     next?.token !== current?.token ||
     next?.userId !== current?.userId ||
-    next?.username !== current?.username;
+    next?.username !== current?.username ||
+    next?.guest !== current?.guest;
   loaded = true;
   if (changed) {
     current = next;
@@ -86,7 +90,8 @@ export function isDevToken(token: string): boolean {
   return token.startsWith('dev:');
 }
 
-export function setSession(next: Session | null): void {
+export function setSession(session: (Omit<Session, 'guest'> & { guest?: boolean }) | null): void {
+  const next: Session | null = session && { ...session, guest: session.guest === true };
   loaded = true;
   current = next;
   try {

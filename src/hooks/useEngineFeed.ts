@@ -19,12 +19,13 @@
  * server that knows the op but not the channel answers an `error` frame.
  * Either way, before the subscription was accepted, the feed stops for good
  * (status `refused`): no retry, nothing logged, and the screen stays as it
- * is signed out (dashes and the sign-in note). Only a feed that was accepted
+ * is signed out (dashes). Only a feed that was accepted
  * and then dropped reconnects, with backoff.
  */
 import { useEffect, useState } from 'react';
 import { parseElectionFrame, parseEngineFrame } from '../ledger/engine';
 import type { ElectionEvent, EngineStatus } from '../ledger/engine';
+import { admissionStore } from './useAdmission';
 import { userStreamUrl } from './useUserStream';
 
 export const ENGINE_CHANNEL = 'engine';
@@ -224,7 +225,15 @@ export function useEngineFeed(
       setStatus('off');
       return;
     }
-    const feed = startEngineFeed({ onEngine, onElection, onStatus: setStatus });
+    const feed = startEngineFeed({
+      onEngine,
+      onElection,
+      onStatus: next => {
+        setStatus(next);
+        // An anonymous connection gets no admission frame: read the gates.
+        if (next === 'live') admissionStore.refresh();
+      },
+    });
     return () => {
       feed.stop();
       setStatus('off');

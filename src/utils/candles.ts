@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import type { CandleData } from '../types/market';
 
 /**
@@ -37,4 +38,34 @@ export function mergeLiveCandle(
   }
 
   return prev;
+}
+
+/** Seconds in one bucket of each interval the chart offers. */
+export const INTERVAL_SECONDS = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '1d': 86400 } as const;
+export type ChartInterval = keyof typeof INTERVAL_SECONDS;
+
+/**
+ * Carry a live 1 minute candle into the open bucket of a wider interval. The
+ * feed sends live candles for 1m only; without this the last candle and the
+ * price line of a wider chart would stay at the moment it was loaded.
+ *
+ * Only the prices are followed: the bucket keeps the volume and trade count
+ * it was loaded with, because repeated updates of one minute would count
+ * twice.
+ */
+export function foldLiveCandle(
+  prev: CandleData[],
+  minute: CandleData,
+  interval: ChartInterval,
+  maxLen: number,
+): CandleData[] {
+  if (prev.length === 0) return prev;
+  const step = INTERVAL_SECONDS[interval];
+  const time = Math.floor(minute.time / step) * step;
+  const last = prev[prev.length - 1];
+  if (time < last.time) return prev;
+  const bucket = time === last.time
+    ? { ...last, high: Math.max(last.high, minute.high), low: Math.min(last.low, minute.low), close: minute.close }
+    : { ...minute, time };
+  return mergeLiveCandle(prev, bucket, maxLen);
 }

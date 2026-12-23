@@ -15,11 +15,6 @@ export const STREAM_WS_URL: string = import.meta.env.VITE_STREAM_WS_URL || '';
  *  repos; bumped manually at release time, like the website's site.ts). */
 export const STACK_VERSION = 'v0.5.0-beta';
 
-/** Grafana for the admin console's header link. The default assumes the
- *  operator sits on the deployment box (Grafana binds loopback :3000);
- *  override at build time if it is ever exposed on a real hostname. */
-export const GRAFANA_URL: string = import.meta.env.VITE_GRAFANA_URL || 'http://localhost:3000';
-
 /** Authorization header for gateway calls; empty when signed out. The
  *  gateway derives the caller's identity from the bearer token; request
  *  bodies and query strings never carry a userId. */

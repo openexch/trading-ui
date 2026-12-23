@@ -8,8 +8,13 @@ import type { Session } from './session';
 
 export interface AuthResult {
   ok: boolean;
-  /** Server error text (register 400/409 messages are user-friendly). */
+  /** Why not, in the gateway's words. */
   error?: string;
+  /** HTTP status of a refusal; absent when no usable answer came. */
+  status?: number;
+  /** The gateway's machine code of a refusal. */
+  code?: string | null;
+  retryAfterMs?: number | null;
 }
 
 interface AuthContextValue {
@@ -17,7 +22,8 @@ interface AuthContextValue {
   /** False until the stored session has been validated against /auth/me. */
   ready: boolean;
   login: (username: string, password: string) => Promise<AuthResult>;
-  register: (username: string, password: string) => Promise<AuthResult>;
+  /** `guest`: the account of the one-button kind (auth/session.ts). */
+  register: (username: string, password: string, guest?: boolean) => Promise<AuthResult>;
   /** Revokes the token (POST /api/v2/auth/logout), then clears the local
    *  session. A failed call still clears locally. */
   logout: () => Promise<void>;
@@ -33,23 +39,32 @@ function userIdOf(raw: unknown): number | null {
 
 /** POST /api/v2/auth/{login,register}. Success stores the session; the token
  *  rotates on login (one token per user). */
-async function authCall(path: 'login' | 'register', username: string, password: string): Promise<AuthResult> {
+async function authCall(path: 'login' | 'register', username: string, password: string, guest: boolean): Promise<AuthResult> {
   try {
     const res = await apiRequest<Record<string, unknown>>(`/auth/${path}`, {
       method: 'POST',
       auth: false,
       body: { username, password },
     });
-    if (!res.ok) return { ok: false, error: apiErrorText(res.error, res.status) };
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: apiErrorText(res.error, res.status),
+        status: res.status,
+        code: res.error.code,
+        retryAfterMs: res.retryAfterMs ?? null,
+      };
+    }
     const data = res.body ?? {};
     const userId = userIdOf(data.userId);
     if (typeof data.token !== 'string' || userId === null) {
-      return { ok: false, error: `Error ${res.status}: unexpected answer` };
+      return { ok: false, error: 'The answer could not be read.' };
     }
     setSession({
       token: data.token,
       userId,
       username: typeof data.username === 'string' ? data.username : username,
+      guest,
     });
     return { ok: true };
   } catch (err) {
@@ -86,11 +101,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(
-    (username: string, password: string) => authCall('login', username, password),
+    (username: string, password: string) => authCall('login', username, password, false),
     []
   );
   const register = useCallback(
-    (username: string, password: string) => authCall('register', username, password),
+    (username: string, password: string, guest = false) => authCall('register', username, password, guest),
     []
   );
   const logout = useCallback(async () => {

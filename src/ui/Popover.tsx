@@ -4,8 +4,7 @@
  *
  * Focus moves in on open and is trapped: Tab and Shift+Tab cycle inside.
  * Esc or a pointer-down outside closes it, and focus returns to where it was
- * (or to `returnFocusRef`). Keyboard events stay inside, so typing a "b" in a
- * price field never reaches a ladder shortcut.
+ * (or to `returnFocusRef`). Keyboard events stay inside.
  */
 import { useEffect, useRef } from 'react';
 import type { KeyboardEvent, ReactNode, RefObject } from 'react';
@@ -35,6 +34,8 @@ export interface PopoverProps {
   returnFocusRef?: RefObject<HTMLElement | null>;
   /** Pointer-downs inside these never count as "outside" (the trigger). */
   ignoreRefs?: ReadonlyArray<RefObject<HTMLElement | null>>;
+  /** No padding: the content draws to the edge. */
+  flush?: boolean;
   className?: string;
 }
 
@@ -54,6 +55,7 @@ function OpenPopover({
   initialFocusRef,
   returnFocusRef,
   ignoreRefs,
+  flush = false,
   className = '',
 }: PopoverProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -86,7 +88,7 @@ function OpenPopover({
       tabIndex={-1}
       style={style}
       onKeyDown={onKeyDown}
-      className={`z-50 max-w-[calc(100vw-16px)] rounded-xl p-[18px] outline-none ${FLOATING_SURFACE} ${className}`}
+      className={`z-50 max-w-[calc(100vw-16px)] overflow-hidden rounded-lg outline-none ${flush ? '' : 'p-4'} ${FLOATING_SURFACE} ${className}`}
     >
       {children}
     </div>,
