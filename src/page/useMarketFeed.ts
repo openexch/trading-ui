@@ -23,6 +23,7 @@ import { useMarketTickers } from '../hooks/useMarketTickers';
 import { useOrderBook } from '../hooks/useOrderBook';
 import { useTrades } from '../hooks/useTrades';
 import { useWebSocket } from '../hooks/useWebSocket';
+import { noticeMarkets, refreshMarkets } from '../markets/marketStore';
 import type { CandleData, Market, WebSocketMessage } from '../types/market';
 import { foldLiveCandle, mergeLiveCandle, type ChartInterval } from '../utils/candles';
 import type { OrderBlock } from './ports';
@@ -126,6 +127,7 @@ export function useMarketFeed(market: Market) {
         return;
       case 'TICKERS':
         handleTickers(message);
+        noticeMarkets(message.tickers.map(t => t.marketId));
         return;
       case 'TICKER_STATS':
         handleTickerStats(message);
@@ -203,12 +205,16 @@ export function useMarketFeed(market: Market) {
   requestRefreshRef.current = requestRefresh;
 
   // Back after a gap: the minutes in between are missing from a wider chart.
-  // (The socket sends the 1m history again by itself.)
+  // (The socket sends the 1m history again by itself.) A market added in the
+  // gap may not be named until it trades, so the list is read again too.
   const wasConnected = useRef(false);
   useEffect(() => {
     if (status !== 'connected') return;
     const { marketId, interval: open } = wantRef.current;
-    if (wasConnected.current && open !== '1m') void loadCandles(marketId, open);
+    if (wasConnected.current) {
+      if (open !== '1m') void loadCandles(marketId, open);
+      void refreshMarkets();
+    }
     wasConnected.current = true;
   }, [status, loadCandles]);
 

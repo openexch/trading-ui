@@ -7,6 +7,7 @@ import type { ApiOrder, ConnectionStatus } from '../types/market';
 import { parseElectionFrame, parseEngineFrame } from '../ledger/engine';
 import type { ElectionEvent, EngineStatus } from '../ledger/engine';
 import { notifyFillsGap } from './fillsGap';
+import { noticeMarkets, refreshMarkets } from '../markets/marketStore';
 import { admissionStore, parseAdmission } from './useAdmission';
 import type { AdmissionFrame } from './useAdmission';
 import { useOpenings } from '../hours/hoursStore';
@@ -157,14 +158,20 @@ export function useUserStream({
       case 'order': {
         seen(seqOf(frame.eventSeq));
         const order = frame.order as ApiOrder | undefined;
-        if (order && typeof order.orderId === 'string') onOrderEventRef.current(order);
+        if (order && typeof order.orderId === 'string') {
+          onOrderEventRef.current(order);
+          noticeMarkets([order.marketId]);
+        }
         return;
       }
       case 'snapshot': {
         if (frame.channel !== 'orders') return;
         const asOf = seqOf((frame.asOf as { eventSeq?: unknown } | undefined)?.eventSeq);
         seen(asOf);
-        if (Array.isArray(frame.orders)) onSnapshotRef.current?.(frame.orders as ApiOrder[]);
+        if (Array.isArray(frame.orders)) {
+          onSnapshotRef.current?.(frame.orders as ApiOrder[]);
+          noticeMarkets((frame.orders as ApiOrder[]).map(o => o.marketId));
+        }
         if (gapPendingRef.current && asOf !== null) {
           gapPendingRef.current = false;
           onFillsGapRef.current(asOf);
@@ -200,7 +207,10 @@ export function useUserStream({
       }
       case 'admission': {
         const admission = parseAdmission(frame);
-        if (admission) onAdmissionRef.current?.(admission);
+        if (admission) {
+          onAdmissionRef.current?.(admission);
+          noticeMarkets([admission.marketId]);
+        }
         return;
       }
       // subscribed, fill, balance: not used by this UI (fills and balances
@@ -238,6 +248,7 @@ export function useUserStream({
         // A reconnect without resume gets a fresh snapshot and no replay:
         // fills between the two connections were missed.
         else if (connectedBeforeRef.current) gapPendingRef.current = true;
+        if (connectedBeforeRef.current) void refreshMarkets();
         connectedBeforeRef.current = true;
         ws.send(JSON.stringify(sub));
         onConnectedRef.current?.();

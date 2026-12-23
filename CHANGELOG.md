@@ -12,6 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - When the exchange is closed for a planned time the page says until when, on your
   clock too, and shows the steps while it closes and opens. Off unless
   `VITE_EXCHANGE_STATUS_URL` is set.
+- A market added while the page is open appears in the market list without a
+  reload, when the exchange first names it or after a reconnect. The chosen
+  market, the open order form and the connections stay as they are.
 
 ### Changed
 - The page is dark and moves with the market: the last price is large and its
