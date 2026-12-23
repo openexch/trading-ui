@@ -81,7 +81,7 @@ export function EngineStrip({ size }: { size: PageSize }) {
     );
   }
   return (
-    <Link to="/engines" className="flex h-9 flex-none items-center gap-7 text-sm text-secondary tabular-nums no-underline">
+    <Link to="/engines" className="flex h-9 flex-none items-center gap-7 rounded-md text-sm text-secondary tabular-nums no-underline transition-colors hover:bg-tint hover:text-ink">
       {views.map(v => (
         <Cluster key={v.key} v={v} />
       ))}

@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-/** The "More order types" list, laid over the form from the When row down.
+/** The other order types, opened from the When row and laid over the form below it.
  *  Arrow keys move, Esc and a press outside close, focus goes back. */
 import { useEffect, useRef } from 'react';
 import type { KeyboardEvent, RefObject } from 'react';
 import { MORE_KINDS } from '../trading/orderKinds';
-import type { MoreKind } from '../trading/orderKinds';
+import type { MoreKind, OrderKind } from '../trading/orderKinds';
 import { useDismissOnOutsidePointer, useReturnFocus } from '../ui/overlay';
 
-export function TypeMenu({ id, triggerRef, onPick, onClose, className }: {
+export function TypeMenu({ id, triggerRef, current, onPick, onClose, className }: {
   id: string;
   triggerRef: RefObject<HTMLButtonElement | null>;
+  current: OrderKind;
   onPick: (kind: MoreKind) => void;
   onClose: () => void;
   className: string;
@@ -18,7 +19,8 @@ export function TypeMenu({ id, triggerRef, onPick, onClose, className }: {
   useReturnFocus(true, ref, triggerRef);
   useDismissOnOutsidePointer(true, ref, onClose, [triggerRef]);
   useEffect(() => {
-    ref.current?.querySelector('button')?.focus();
+    const items = ref.current;
+    (items?.querySelector<HTMLElement>('[aria-checked="true"]') ?? items?.querySelector('button'))?.focus();
   }, []);
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -47,10 +49,11 @@ export function TypeMenu({ id, triggerRef, onPick, onClose, className }: {
         <button
           key={kind}
           type="button"
-          role="menuitem"
+          role="menuitemradio"
+          aria-checked={kind === current}
           tabIndex={-1}
           onClick={() => onPick(kind)}
-          className="block w-full border-t border-rule px-3 py-2 text-left text-ink first:border-t-0 hover:bg-tint focus-visible:bg-tint focus-visible:-outline-offset-2"
+          className="block w-full border-t border-rule px-3 py-2 text-left text-ink transition-colors first:border-t-0 aria-checked:bg-selected hover:bg-tint focus-visible:bg-tint focus-visible:-outline-offset-2"
         >
           <span className="block text-[14px] font-semibold leading-5">{name}</span>
           <span className="block text-[13px] leading-[18px] text-secondary">{help}</span>

@@ -36,7 +36,7 @@ export function NumberField({ id, label, unit, value, invalid, describedBy, smal
             // A key held down repeats; only its first press counts.
             if (!e.repeat) onEnter();
           }}
-          className={`box-border h-12 w-full rounded-md border bg-surface pl-3 text-ink tabular-nums ${small ? 'pr-[46px] text-[16px]' : 'pr-14 text-[18px]'} ${invalid ? 'border-bad' : 'border-edge'}`}
+          className={`box-border h-12 w-full rounded-md border bg-surface pl-3 text-ink tabular-nums ${small ? 'pr-[46px] text-[16px]' : 'pr-14 text-[18px]'} transition-colors ${invalid ? 'border-bad' : 'border-edge hover:border-secondary'}`}
         />
         <span aria-hidden="true" className="pointer-events-none absolute right-3 top-0 text-[14px] leading-[48px] text-secondary">{unit}</span>
       </div>

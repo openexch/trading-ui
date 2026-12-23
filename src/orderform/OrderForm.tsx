@@ -179,7 +179,8 @@ export function OrderForm(props: OrderFormProps) {
   // that belongs to it.
   const reach = phone ? "relative after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']" : '';
   const segment = (on: boolean, color: string) =>
-    `${reach} flex-1 rounded-sm border ${on ? `border-edge bg-surface font-semibold ${color}` : 'border-transparent font-medium text-secondary'}`;
+    `${reach} rounded-sm border transition-colors ${on ? `border-edge bg-surface font-semibold ${color}` : 'border-transparent font-medium text-secondary hover:bg-rule hover:text-ink'}`;
+  const more = kindName(kind);
 
   return (
     <section
@@ -187,36 +188,31 @@ export function OrderForm(props: OrderFormProps) {
       className={`relative box-border flex h-[648px] w-full flex-col gap-4 bg-surface text-ink ${phone ? 'px-4 py-3' : 'p-5'}`}
     >
       <div role="group" aria-label="Buy or sell" className="box-border flex h-10 flex-none gap-[3px] rounded-md bg-tint p-[3px] text-[16px]">
-        <button type="button" aria-pressed={buy} onClick={() => edit(d => withSide(d, market, 'BID'))} className={segment(buy, 'text-buy')}>Buy</button>
-        <button type="button" aria-pressed={!buy} onClick={() => edit(d => withSide(d, market, 'ASK'))} className={segment(!buy, 'text-bad')}>Sell</button>
+        <button type="button" aria-pressed={buy} onClick={() => edit(d => withSide(d, market, 'BID'))} className={`${segment(buy, 'text-buy')} flex-1`}>Buy</button>
+        <button type="button" aria-pressed={!buy} onClick={() => edit(d => withSide(d, market, 'ASK'))} className={`${segment(!buy, 'text-bad')} flex-1`}>Sell</button>
       </div>
 
       <div className="h-14 flex-none text-[14px]">
-        <div className="flex h-5 justify-between leading-5 text-secondary">
-          <span>When</span>
+        <div className="h-5 leading-5 text-secondary">When</div>
+        <div role="group" aria-label="When" className="box-border flex h-9 gap-[3px] rounded-md bg-tint p-[3px]">
+          <button type="button" aria-pressed={kind === 'now'} onClick={() => pickKind('now')} className={`${segment(kind === 'now', 'text-ink')} w-[52px] flex-none`}>Now</button>
+          <button type="button" aria-pressed={kind === 'limit'} onClick={() => pickKind('limit')} className={`${segment(kind === 'limit', 'text-ink')} min-w-0 flex-1 whitespace-nowrap`}>At my price</button>
           <button
             ref={menuTrigger}
             type="button"
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             aria-controls={menuOpen ? `${ids}menu` : undefined}
+            aria-pressed={more !== null}
             onClick={() => setMenuOpen(o => !o)}
-            className={`underline decoration-edge underline-offset-[3px] ${phone ? "relative after:absolute after:inset-x-0 after:-top-4 after:-bottom-2 after:content-['']" : ''}`}
+            className={`${segment(more !== null, 'text-ink')} flex w-[146px] flex-none items-center justify-center gap-1 whitespace-nowrap`}
           >
-            More order types
+            {more ?? 'More types'}
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className={menuOpen ? 'rotate-180' : ''}>
+              <path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
           </button>
         </div>
-        {kind === 'now' || kind === 'limit' ? (
-          <div role="group" aria-label="When" className="box-border flex h-9 gap-[3px] rounded-md bg-tint p-[3px]">
-            <button type="button" aria-pressed={kind === 'now'} onClick={() => pickKind('now')} className={segment(kind === 'now', 'text-ink')}>Now</button>
-            <button type="button" aria-pressed={kind === 'limit'} onClick={() => pickKind('limit')} className={segment(kind === 'limit', 'text-ink')}>At my price</button>
-          </div>
-        ) : (
-          <div className="box-border flex h-9 items-center justify-between rounded-md border border-edge pl-3 pr-1 font-semibold">
-            <span>{kindName(kind)}</span>
-            <button type="button" onClick={() => pickKind('now')} className={`${reach} h-7 px-2 font-normal text-secondary underline underline-offset-[3px]`}>Remove</button>
-          </div>
-        )}
       </div>
 
       <div className={`flex-none ${phone ? 'h-[120px]' : 'h-[106px]'}`}>
@@ -229,7 +225,7 @@ export function OrderForm(props: OrderFormProps) {
               disabled={label === 'Max' && free === null}
               onClick={() => edit(d => (label !== 'Max' ? withAmount(d, label)
                 : buy ? withAmount(d, unitsText(free ?? 0n)) : withMaxSell(d)))}
-              className={`flex-1 rounded-md border border-edge bg-surface text-[14px] text-ink disabled:border-rule disabled:text-secondary ${phone ? 'h-11' : 'h-[30px]'}`}
+              className={`flex-1 rounded-md border border-edge bg-surface text-[14px] text-ink transition-colors enabled:hover:border-secondary enabled:hover:bg-tint disabled:border-rule disabled:text-secondary ${phone ? 'h-11' : 'h-[30px]'}`}
             >
               {label}
             </button>
@@ -266,7 +262,7 @@ export function OrderForm(props: OrderFormProps) {
           // A held Enter clicks a focused button again and again.
           if (e.repeat) e.preventDefault();
         }}
-        className={`h-11 flex-none rounded-md border text-[16px] font-semibold ${looksClosed ? 'cursor-not-allowed border-rule bg-page text-secondary' : 'border-blue bg-blue text-surface hover:bg-blue-strong'}`}
+        className={`h-11 flex-none rounded-md border text-[16px] transition-colors font-semibold ${looksClosed ? 'cursor-not-allowed border-rule bg-page text-secondary' : 'border-blue bg-blue text-surface hover:border-blue-strong hover:bg-blue-strong'}`}
       >
         {goText}
       </button>
@@ -281,7 +277,8 @@ export function OrderForm(props: OrderFormProps) {
           triggerRef={menuTrigger}
           onPick={pickKind}
           onClose={() => setMenuOpen(false)}
-          className={phone ? 'inset-x-4 top-[91px]' : 'inset-x-5 top-[99px]'}
+          current={kind}
+          className={phone ? 'inset-x-4 top-[128px]' : 'inset-x-5 top-[136px]'}
         />
       )}
     </section>

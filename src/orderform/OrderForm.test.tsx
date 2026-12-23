@@ -469,16 +469,20 @@ describe('fields', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it('the menu offers the seven kinds; Remove goes back to Now', () => {
+  it('the menu offers the seven kinds, and its button then names the one chosen', () => {
     setup();
-    fireEvent.click(button('More order types'));
-    expect(screen.getAllByRole('menuitem')).toHaveLength(7);
-    fireEvent.click(screen.getByRole('menuitem', { name: /Stop with my price/ }));
+    fireEvent.click(button('More types'));
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(7);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Stop with my price/ }));
+    expect(button('Stop with my price').getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByRole('menu')).toBeNull();
     expect(field('Start at')).toBeTruthy();
     expect(field('Never above')).toBeTruthy();
-    fireEvent.click(button('Remove'));
+    fireEvent.click(button('Stop with my price'));
+    expect(document.activeElement?.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(button('Now'));
     expect(button('Now').getAttribute('aria-pressed')).toBe('true');
+    expect(button('More types').getAttribute('aria-pressed')).toBe('false');
   });
 
   it('another market clears the price and keeps side and kind', () => {

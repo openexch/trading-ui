@@ -245,7 +245,7 @@ export function MyOrders({ size, signedIn, orders, onCancel, openOrderId }: MyOr
                 if (hasMore) loadMore();
                 else refresh();
               }}
-              className="h-11 border-0 bg-transparent px-2 text-ink underline underline-offset-3"
+              className="h-11 border-0 bg-transparent px-2 text-ink underline underline-offset-3 hover:no-underline"
             >
               {loading ? 'Reading' : failed ? 'Try again' : 'Show more'}
             </button>

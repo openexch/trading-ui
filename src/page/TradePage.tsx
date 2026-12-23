@@ -255,7 +255,7 @@ export function TradePage({ window: win, markets, signedIn, orderFeed, tab, onTa
                 onTab(t.tab);
               }}
               className={`-mt-px h-15 flex-1 border-t-2 text-[14px] ${
-                t.tab === tab ? 'border-blue font-semibold' : 'border-transparent font-medium text-secondary'
+                t.tab === tab ? 'border-blue font-semibold' : 'border-transparent font-medium text-secondary hover:text-ink'
               }`}
             >
               {t.label}

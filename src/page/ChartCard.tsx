@@ -33,7 +33,7 @@ export function ChartCard({ market, lastPrice, candles, setKey, interval, loadin
                 onIntervalChange(i);
               }}
               className={`h-7.5 rounded-sm border px-2.5 text-[14px] max-[769px]:h-11 max-[769px]:min-w-11 ${
-                i === interval ? 'border-edge font-semibold' : 'border-transparent text-secondary hover:text-ink'
+                i === interval ? 'border-edge font-semibold' : 'border-transparent text-secondary hover:bg-tint hover:text-ink'
               }`}
             >
               {i}

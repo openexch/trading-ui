@@ -114,7 +114,7 @@ export function MarketPicker({ phone, markets, selected, stats, tickers, anchor,
           placeholder={phone ? 'Search' : 'Search, for example ETH'}
           value={text}
           onChange={e => narrow({ text: e.target.value })}
-          className={`min-w-0 flex-1 rounded-md border border-edge bg-surface px-3 ${phone ? 'h-11 text-[16px]' : 'h-9 text-[14px]'}`}
+          className={`min-w-0 flex-1 rounded-md border border-edge bg-surface px-3 hover:border-secondary ${phone ? 'h-11 text-[16px]' : 'h-9 text-[14px]'}`}
         />
         <div className={`flex gap-0.5 rounded-md bg-tint p-[3px] ${phone ? 'h-11 min-w-[150px]' : 'h-9 min-w-[180px]'}`}>
           {[ALL, ...quotesOf(markets)].map(q => (
@@ -124,7 +124,7 @@ export function MarketPicker({ phone, markets, selected, stats, tickers, anchor,
               aria-pressed={q === quote}
               onClick={() => narrow({ quote: q })}
               className={`flex-1 rounded-sm border px-1.5 text-[14px] ${
-                q === quote ? 'border-edge bg-surface font-semibold' : 'border-transparent font-medium text-secondary'
+                q === quote ? 'border-edge bg-surface font-semibold' : 'border-transparent font-medium text-secondary hover:bg-rule hover:text-ink'
               }`}
             >
               {q}
@@ -132,7 +132,7 @@ export function MarketPicker({ phone, markets, selected, stats, tickers, anchor,
           ))}
         </div>
         {phone && (
-          <button type="button" aria-label="Close" onClick={onClose} className="-mr-2.5 -ml-1.5 grid size-11 flex-none place-items-center text-secondary">
+          <button type="button" aria-label="Close" onClick={onClose} className="-mr-2.5 -ml-1.5 grid size-11 flex-none place-items-center text-secondary hover:text-ink">
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
               <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="1.6" />
             </svg>

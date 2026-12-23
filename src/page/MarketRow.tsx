@@ -47,7 +47,7 @@ export function MarketRow({ size, market, markets, stats, tickers, block, notice
         aria-expanded={open}
         aria-label={`Market ${market.symbol}. Change market`}
         onClick={() => setOpen(o => !o)}
-        className={`relative flex h-9 flex-none items-center gap-2 rounded-md border border-edge bg-surface text-[16px] font-semibold ${
+        className={`relative flex h-9 flex-none items-center gap-2 rounded-md border border-edge bg-surface text-[16px] font-semibold transition-colors hover:border-secondary hover:bg-tint ${
           // The phone's button is drawn 36 high; the touch area is not.
           phone ? 'px-2.5 after:absolute after:-inset-y-1 after:inset-x-0' : 'px-3'
         }`}
@@ -124,7 +124,7 @@ function Sentence({ phone, block, notice, onCloseNotice }: {
         <button
           type="button"
           onClick={onCloseNotice}
-          className="relative flex-none px-2 underline underline-offset-3 after:absolute after:-inset-y-2.5 after:inset-x-0"
+          className="relative flex-none px-2 underline underline-offset-3 hover:no-underline after:absolute after:-inset-y-2.5 after:inset-x-0"
         >
           Close
         </button>

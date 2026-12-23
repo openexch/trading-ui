@@ -51,7 +51,7 @@ export function ResultBox({ result, action }: { result: ResultText | null; actio
           type="button"
           disabled={action.disabled}
           onClick={action.run}
-          className="h-12 w-[116px] flex-none rounded-md border border-edge bg-surface px-2 text-[14px] leading-[18px] text-ink disabled:bg-page disabled:text-secondary"
+          className="h-12 w-[116px] flex-none rounded-md border border-edge bg-surface px-2 text-[14px] leading-[18px] text-ink transition-colors enabled:hover:border-secondary enabled:hover:bg-tint disabled:bg-page disabled:text-secondary"
         >
           {action.label}
         </button>
