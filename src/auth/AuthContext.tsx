@@ -2,14 +2,12 @@
 import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { EV, track } from '../analytics';
 import type { ReactNode } from 'react';
-import { apiErrorText, apiRequest } from '../api/gateway';
+import { apiRequest, logRefusal } from '../api/gateway';
 import { getSession, isDevToken, loadSession, setSession, subscribeSession } from './session';
 import type { Session } from './session';
 
 export interface AuthResult {
   ok: boolean;
-  /** Why not, in the gateway's words. */
-  error?: string;
   /** HTTP status of a refusal; absent when no usable answer came. */
   status?: number;
   /** The gateway's machine code of a refusal. */
@@ -47,9 +45,9 @@ async function authCall(path: 'login' | 'register', username: string, password: 
       body: { username, password },
     });
     if (!res.ok) {
+      logRefusal('auth', res.status, res.error);
       return {
         ok: false,
-        error: apiErrorText(res.error, res.status),
         status: res.status,
         code: res.error.code,
         retryAfterMs: res.retryAfterMs ?? null,
@@ -58,7 +56,8 @@ async function authCall(path: 'login' | 'register', username: string, password: 
     const data = res.body ?? {};
     const userId = userIdOf(data.userId);
     if (typeof data.token !== 'string' || userId === null) {
-      return { ok: false, error: 'The answer could not be read.' };
+      console.warn('[auth] the answer could not be read');
+      return { ok: false };
     }
     setSession({
       token: data.token,
@@ -68,7 +67,8 @@ async function authCall(path: 'login' | 'register', username: string, password: 
     });
     return { ok: true };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Network error' };
+    console.warn('[auth] no answer:', err);
+    return { ok: false };
   }
 }
 

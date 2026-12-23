@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   market list has a search, each order opens its path through the core and the
   matching engine, and the engines have a page of their own. The depth ladder,
   the movable panels, the themes and one-click trading are gone.
+- Every refusal is said in the page's own words: what happened, whether the
+  order was taken, and what to do. No text of an answer reaches the screen.
 
 ## [0.5.0-beta] - 2026-07-27
 

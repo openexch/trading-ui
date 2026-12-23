@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useCallback } from 'react';
 import { EV, track } from '../analytics';
-import { apiErrorText, apiRequest, newIdempotencyKey } from '../api/gateway';
+import { apiRequest, logRefusal, newIdempotencyKey } from '../api/gateway';
 import type { ApiErrorBody } from '../api/gateway';
 import { marketIdToApi } from '../api/marketId';
 import { recordSubmit } from '../ledger/orderEvents';
 import type { NewOrder } from '../page/ports';
+import type { Refusal } from '../words/refusals';
 
-export interface ApiResponse {
+/** The fields of a refusal say nothing in words: words/refusals.ts does. */
+export interface ApiResponse extends Refusal {
   success: boolean;
-  message: string;
   /** Cancel only: the order is no longer open (404 UNKNOWN_ORDER, 409
    *  NOT_OPEN, or 200 with status NOT_OPEN), so the row can go. Not set for an accepted cancel. */
   gone?: boolean;
-  /** HTTP status of a refusal (absent on success and on a network error). */
-  status?: number;
-  /** The gateway's machine code of a refusal (CORE_UNAVAILABLE, ...). */
-  code?: string | null;
   /** The command may have reached the core and no answer came. It may have
    *  been applied: never present this as safe to send again. */
   outcomeUnknown?: boolean;
@@ -25,8 +22,6 @@ export interface ApiResponse {
   /** The core keeps this refusal under the idempotency key: a repeat with
    *  the same key gets the same answer. */
   keyFinal?: boolean;
-  /** Submit only: refused in this browser, no request was made. */
-  notSent?: boolean;
   /** Submit only: the gateway's orderId of an accepted order. */
   orderId?: string;
 }
@@ -46,11 +41,13 @@ function isUnknown(status: number, error: ApiErrorBody): boolean {
 
 /** The answer fields every refusal carries. Exported for tests. */
 export function refusalFields(
-  status: number, error: ApiErrorBody,
-): Pick<ApiResponse, 'status' | 'code' | 'outcomeUnknown' | 'coreUnavailable' | 'keyFinal'> {
+  status: number, error: ApiErrorBody, retryAfterMs: number | null = null,
+): Pick<ApiResponse, 'status' | 'code' | 'reason' | 'retryAfterMs' | 'outcomeUnknown' | 'coreUnavailable' | 'keyFinal'> {
   return {
     status,
     code: error.code,
+    reason: error.reason,
+    retryAfterMs,
     outcomeUnknown: isUnknown(status, error),
     coreUnavailable: status === 503 && error.code === 'CORE_UNAVAILABLE',
     keyFinal: error.keyFinal,
@@ -82,7 +79,8 @@ export function useApi() {
     try {
       body = toOrderBody(order);
     } catch (err) {
-      return { success: false, notSent: true, message: err instanceof Error ? err.message : 'the order is not valid' };
+      console.warn('[order] not sent:', err);
+      return { success: false, notSent: true };
     }
     const sentAt = Date.now();
     try {
@@ -95,21 +93,23 @@ export function useApi() {
         signal,
       });
       if (!res.ok) {
-        return { success: false, message: apiErrorText(res.error, res.status), ...refusalFields(res.status, res.error) };
+        logRefusal('order', res.status, res.error);
+        return { success: false, ...refusalFields(res.status, res.error, res.retryAfterMs) };
       }
       const orderId = res.body?.orderId;
       if (typeof orderId !== 'string' || orderId === '') {
         // Not the gateway's answer: whether the order exists is open.
-        return { success: false, message: 'the answer has no order id', status: res.status, outcomeUnknown: true };
+        console.warn('[order] the answer has no order id');
+        return { success: false, status: res.status, outcomeUnknown: true };
       }
       // The trail's first step: this browser's own record of the submit.
       recordSubmit(orderId, { sentAt, roundTripMs: Date.now() - sentAt });
-      return { success: true, message: `Order accepted (${orderId})`, orderId };
+      return { success: true, orderId };
     } catch (err) {
       // A failed fetch does not say whether the request left.
       const error = err instanceof Error ? err.message : 'Network error';
       track(EV.api_error, { operation: 'submit_order', reason: error.slice(0, 120) });
-      return { success: false, message: error, outcomeUnknown: true };
+      return { success: false, outcomeUnknown: true };
     }
   }, []);
 
@@ -124,24 +124,24 @@ export function useApi() {
         // PENDING_CANCEL: the cancel is on its way and the order can still
         // trade until the matching engine takes it off.
         return res.body?.status === 'NOT_OPEN'
-          ? { success: true, message: 'Order is no longer open', gone: true }
-          : { success: true, message: 'Cancel sent' };
+          ? { success: true, gone: true }
+          : { success: true };
       }
       // UNKNOWN_ORDER: the core keeps no terminal order. NOT_OPEN: closed
       // already. Both mean the row is stale. 409 AMEND_PENDING is still open.
       const { code, reason } = res.error;
       const gone = (res.status === 404 && code === 'NOT_FOUND' && reason === 'UNKNOWN_ORDER')
         || (res.status === 409 && reason === 'NOT_OPEN');
-      const error = gone ? 'Order is no longer open' : apiErrorText(res.error, res.status);
-      const refusal = refusalFields(res.status, res.error);
+      if (!gone) logRefusal('cancel', res.status, res.error);
+      const refusal = refusalFields(res.status, res.error, res.retryAfterMs);
       // Any other 404 is not about this order (a proxy, a wrong route), so it
       // does not say what became of it.
       if (res.status === 404 && !gone) refusal.outcomeUnknown = true;
-      return { success: false, message: error, gone, ...refusal };
+      return { success: false, gone, ...refusal };
     } catch (err) {
       const error = err instanceof Error ? err.message : 'Network error';
       track(EV.api_error, { operation: 'cancel_order', reason: error.slice(0, 120) });
-      return { success: false, message: error, outcomeUnknown: true };
+      return { success: false, outcomeUnknown: true };
     }
   }, []);
 

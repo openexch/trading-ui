@@ -112,9 +112,9 @@ describe('one button', () => {
   });
 
   it.each([
-    [{ status: 429, body: apiError('RATE_LIMITED', 'too many requests'), headers: { 'Retry-After': '6' } }, 'Too many tries. Please wait 6 seconds.'],
+    [{ status: 429, body: apiError('RATE_LIMITED', 'too many requests'), headers: { 'Retry-After': '6' } }, 'Too many tries. Try again in 6 seconds.'],
     [{ status: 404, body: apiError('FEATURE_DISABLED', 'registration is not enabled') }, 'This exchange does not open new accounts.'],
-    [{ status: 400, body: apiError('VALIDATION', 'invalid username') }, 'Invalid username.'],
+    [{ status: 400, body: apiError('VALIDATION', 'invalid username') }, 'Something went wrong on our side. Try again in a moment.'],
   ])('any other failure is said once and leaves the button open', async (reply, text) => {
     gateway(reply);
     const { onSignedIn } = openWindow();
@@ -158,7 +158,7 @@ describe('an own account', () => {
     type('Password', 'secret1');
     press('Create account');
     // Somebody else's name is the person's to change, never ours.
-    expect(await screen.findByText('This username is taken.')).toBeTruthy();
+    expect(await screen.findByText('This username is taken. Choose another one.')).toBeTruthy();
     expect(sent).toHaveLength(1);
     press('Create account');
     await waitFor(() => expect(onSignedIn).toHaveBeenCalled());

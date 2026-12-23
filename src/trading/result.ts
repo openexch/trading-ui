@@ -4,7 +4,8 @@
 import { moneyUnits } from '../api/decimal';
 import type { NewOrder, OrderProgress } from '../page/ports';
 import type { Market } from '../types/market';
-import { formatRejectReason } from '../utils/rejectReasons';
+import { orderRefusal, reasonNext, reasonSentence, reasonTitle } from '../words/refusals';
+import type { Refusal } from '../words/refusals';
 import { IMMEDIATE, kindName } from './orderKinds';
 import type { OrderKind } from './orderKinds';
 import { gridOf, mulUp, nearestTo, quoteText, readText, wireUnits } from './units';
@@ -22,17 +23,10 @@ export interface ResultText { tone: Tone; lines: [string, string, string] }
 const TERMINAL: ReadonlySet<string> = new Set(['FILLED', 'CANCELLED', 'REJECTED', 'EXPIRED']);
 export const isTerminal = (p: OrderProgress) => TERMINAL.has(p.status);
 
-/** A reason as a sentence of its own. */
-export function asSentence(text: string): string {
-  const t = text.trim();
-  if (!t) return '';
-  return t[0].toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.');
-}
+const NOT_TAKEN = 'Nothing was taken from your balance.';
 
-export const NOT_TAKEN = 'Nothing was taken from your balance.';
-
-export function refusedText(reason: string): ResultText {
-  return { tone: 'bad', lines: ['Order refused', asSentence(reason), NOT_TAKEN] };
+export function refusedText(refusal: Refusal): ResultText {
+  return { tone: 'bad', lines: orderRefusal(refusal) };
 }
 
 export const SENDING_TEXT: ResultText = { tone: 'plain', lines: ['Sending your order', '', ''] };
@@ -115,8 +109,10 @@ export function acceptedText(sent: SentOrder, progress: OrderProgress | null): R
     };
   }
 
-  if (progress.status === 'REJECTED') return refusedText(formatRejectReason(progress.reason));
-  const why = progress.reason ? asSentence(formatRejectReason(progress.reason)) : null;
+  if (progress.status === 'REJECTED') {
+    return { tone: 'bad', lines: [reasonTitle(progress.reason), NOT_TAKEN, reasonNext(progress.reason)] };
+  }
+  const why = reasonSentence(progress.reason);
   if (IMMEDIATE.has(kind)) {
     return { tone: 'plain', lines: ['Nothing traded', why ?? 'The order was cancelled.', NOT_TAKEN] };
   }

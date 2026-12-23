@@ -40,8 +40,8 @@ const network = vi.fn(async (input: string) => {
 });
 
 const user = (userId: number) => ({ token: `t${userId}`, userId, username: `u${userId}` });
-const LOST: ApiResponse = { success: false, message: 'x', outcomeUnknown: true };
-const DONE: ApiResponse = { success: true, message: '', orderId: '7' };
+const LOST: ApiResponse = { success: false, outcomeUnknown: true };
+const DONE: ApiResponse = { success: true, orderId: '7' };
 
 function setup(over: Partial<OrderFormProps> = {}) {
   const onSubmit = vi.fn<(o: NewOrder) => Promise<ApiResponse>>(async () => DONE);
@@ -202,11 +202,11 @@ describe('sending', () => {
   });
 
   it('a refusal shows its reason and keeps the draft', async () => {
-    setup({ onSubmit: vi.fn(async () => ({ success: false, message: 'the price moved too far from the market', status: 422 })) });
+    setup({ onSubmit: vi.fn(async () => ({ success: false, status: 422, code: 'REJECTED', reason: 'PRICE_COLLAR' })) });
     type(SPEND, '250');
     fireEvent.click(button('Buy BTC'));
     await wait(1000);
-    expect(box()).toBe('Order refusedThe price moved too far from the market.Nothing was taken from your balance.');
+    expect(box()).toBe('The price is too far from the marketWe did not take your order or any money.Check the price and try again.');
     expect(field(SPEND).value).toBe('250');
     expect(button('Buy BTC').disabled).toBe(false);
   });
@@ -276,7 +276,7 @@ describe('no answer', () => {
 
   it('a refused repeat decides only when the core keeps that refusal under the key', async () => {
     const { onSubmit } = await lose([
-      LOST, { success: false, message: 'busy', status: 429 }, { success: false, message: 'too small', status: 422, keyFinal: true },
+      LOST, { success: false, status: 429 }, { success: false, status: 422, reason: 'SIZE_TOO_SMALL', keyFinal: true },
     ]);
     await wait(31_000);
     fireEvent.click(button('Send the same order again'));
@@ -285,7 +285,7 @@ describe('no answer', () => {
     fireEvent.click(button('Send the same order again'));
     await wait(0);
     expect(onSubmit).toHaveBeenCalledTimes(3);
-    expect(box()).toContain('Order refused');
+    expect(box()).toContain('The amount is too small');
   });
 
   it('ending 3: when the window is over the offer goes and one button opens the form', async () => {

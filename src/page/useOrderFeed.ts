@@ -20,7 +20,7 @@ import { confirmOrder, recordOrderFrame, resetProgress, useOrderProgress } from 
 import { IMMEDIATE } from '../trading/orderKinds';
 import { acceptedOrder, subscribeForm } from '../trading/orderStore';
 import type { ApiOrder, UserOrder } from '../types/market';
-import { formatRejectReason } from '../utils/rejectReasons';
+import { reasonWords } from '../words/refusals';
 import type { NewOrder, OrderFormProps } from './ports';
 
 type Find = Parameters<OrderFormProps['useProgress']>[0];
@@ -51,7 +51,7 @@ export function useOrderFeed(token: string | null, formVisible: boolean) {
     const shown = f !== null &&
       ('orderId' in f ? f.orderId === order.orderId : f.clientOrderId === order.clientOrderId);
     if (shown && visible.current) return;
-    const notice = { orderId: order.orderId, text: `Order refused: ${formatRejectReason(order.reason)}` };
+    const notice = { orderId: order.orderId, text: `Order refused: ${reasonWords(order.reason)}` };
     setNotices(prev => (prev.some(n => n.orderId === notice.orderId) ? prev : [...prev, notice]));
   }, []);
   const closeNotice = useCallback(() => setNotices(prev => prev.slice(1)), []);

@@ -215,7 +215,7 @@ it('rechecks a revoked transfer without rendering diagnostics or retrying the PO
   const before = balances.mock.calls.length;
   enter(btc.demoTransferMax);
   fireEvent.click(button('Withdraw'));
-  await screen.findByText('Demo transfers are turned off.');
+  await screen.findByText('Demo transfers are turned off. No money was moved.');
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull());
   expect(balances.mock.calls.length).toBeGreaterThan(before);
   expect(screen.queryByText(/GATEWAY_|secret/)).toBeNull();

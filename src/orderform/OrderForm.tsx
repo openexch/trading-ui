@@ -290,7 +290,7 @@ function resultOf(
 ): { result: ResultText | null; action: ResultAction | null } {
   if (sending === null) return { result: null, action: null };
   if (sending.phase === 'sending') return { result: SENDING_TEXT, action: null };
-  if (sending.phase === 'refused') return { result: refusedText(sending.refusal), action: null };
+  if (sending.phase === 'refused') return { result: refusedText(sending.refusal ?? {}), action: null };
   if (sending.phase === 'accepted') return { result: acceptedText(sending.sent, progress), action: null };
   if (sending.expired) {
     return {

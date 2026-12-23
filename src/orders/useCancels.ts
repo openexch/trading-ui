@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ApiResponse } from '../hooks/useApi';
 import type { OrderStatus, UserOrder } from '../types/market';
+import { cancelRefusal } from '../words/refusals';
 
 export interface CancelState {
   kind: 'sending' | 'taken' | 'failed' | 'unknown';
@@ -71,7 +72,7 @@ export function useCancels(
       try {
         answer = await onCancel(order);
       } catch {
-        answer = { success: false, message: '', outcomeUnknown: true };
+        answer = { success: false, outcomeUnknown: true };
       }
       if (answer.gone && !answer.outcomeUnknown) {
         closed.current.delete(id);
@@ -86,7 +87,7 @@ export function useCancels(
         return;
       }
       closed.current.delete(id);
-      const text = isUnknown(answer) ? UNKNOWN : `Not cancelled: ${answer.message}`;
+      const text = isUnknown(answer) ? UNKNOWN : cancelRefusal(answer);
       put(id, { kind: isUnknown(answer) ? 'unknown' : 'failed', at: order.status, text });
       setSaid(text);
     },
