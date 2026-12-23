@@ -41,6 +41,7 @@ export interface EngineHistory {
 export function createEngineHistory(store: EngineStore, clock: () => number = Date.now): EngineHistory {
   let rates = NO_RATES;
   let seen: EngineState['status'] = null;
+  let first = true;
   const last: Record<RateKey, { t: number; value: number } | null> = { core: null, matchingEngine: null, journal: null };
   const listeners = new Set<() => void>();
 
@@ -49,6 +50,11 @@ export function createEngineHistory(store: EngineStore, clock: () => number = Da
     const down = !s.live || !s.current || s.status === null;
     if (!down && s.status === seen) return;
     seen = down ? null : s.status;
+    // A new stream opens with the last frame the server holds, however old it
+    // is: a rate from it would be too high.
+    const unknownAge = first;
+    first = down;
+    if (!down && unknownAge) return;
     const t = clock();
     const values = down ? null : valuesOf(s);
     let next = rates;
