@@ -23,6 +23,8 @@ export interface ChartProps {
 }
 
 const BAR_SPACING = 13;
+/** Free room after the last candle, in candles. */
+const RIGHT_OFFSET = 1;
 
 /** The library draws times as UTC. Shifted by the viewer's own offset at that
  *  moment, the axis shows their clock, daylight saving included. Only here:
@@ -53,6 +55,8 @@ export function Chart({ market, lastPrice, candles, setKey, loading }: ChartProp
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const lineRef = useRef<IPriceLine | null>(null);
+  /** The candles came while the page was hidden: no width to set a view on. */
+  const unplacedRef = useRef(false);
   const drawnRef = useRef<{ key: string; candles: CandleData[] }>({ key: '', candles: [] });
 
   useEffect(() => {
@@ -72,7 +76,7 @@ export function Chart({ market, lastPrice, candles, setKey, loading }: ChartProp
         horzLine: { color: C.crosshair, labelBackgroundColor: C.crosshairLabel },
       },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.06, bottom: 0.06 } },
-      timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, barSpacing: BAR_SPACING, minBarSpacing: 2, rightOffset: 1 },
+      timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, barSpacing: BAR_SPACING, minBarSpacing: 2, rightOffset: RIGHT_OFFSET },
       // A finger that moves up or down scrolls the page, not the chart.
       handleScroll: { vertTouchDrag: false },
     });
@@ -86,6 +90,14 @@ export function Chart({ market, lastPrice, candles, setKey, loading }: ChartProp
       // The last price is our own line below: the series' would repeat it.
       lastValueVisible: false,
       priceLineVisible: false,
+    });
+    // Without a width the library makes the candles as thin as it can and
+    // shifts the last ones out of sight, so the first width sets the view anew.
+    chart.timeScale().subscribeSizeChange(width => {
+      if (width === 0 || !unplacedRef.current) return;
+      unplacedRef.current = false;
+      chart.timeScale().applyOptions({ barSpacing: BAR_SPACING });
+      chart.timeScale().scrollToPosition(RIGHT_OFFSET, false);
     });
     return () => {
       chart.remove();
@@ -130,6 +142,8 @@ export function Chart({ market, lastPrice, candles, setKey, loading }: ChartProp
     }
     series.setData(toBars(candles));
     if (drawn.key !== setKey) {
+      unplacedRef.current = chart.timeScale().width() === 0;
+      if (unplacedRef.current) return;
       chart.timeScale().applyOptions({ barSpacing: BAR_SPACING });
       chart.timeScale().scrollToRealTime();
     }
