@@ -30,6 +30,7 @@ beforeEach(() => {
   store = createEngineStore();
   history = createEngineHistory(store, () => t);
   store.setLive(true);
+  at(0, 0);
 });
 afterEach(cleanup);
 
@@ -39,6 +40,13 @@ it('is the distance between two readings over the time between them', () => {
   at(3000, 5100, 30);
   expect(rates()).toEqual([2500]);
   expect(history.get().journal.map(p => p.rate)).toEqual([10]);
+});
+
+it('does not measure from the frame a stream opens with', () => {
+  at(600, 9000);
+  expect(rates()).toEqual([]);
+  at(1600, 10_000);
+  expect(rates()).toEqual([1000]);
 });
 
 it('takes frames that arrive together as one reading', () => {
@@ -53,6 +61,7 @@ it('breaks the line at a lost stream and at a position that went back', () => {
   at(2000, 1000);
   store.setLive(false);
   store.setLive(true);
+  at(59_400, 850_000);
   at(60_000, 900_000);
   expect(rates()).toEqual([1000, null]);
   at(61_000, 902_000);
