@@ -130,7 +130,9 @@ describe('when no order can be sent', () => {
   it('a lost market feed keeps the prices, says how old they are, and closes the form until a new book', async () => {
     const { ws } = await openPage();
     ws.drop();
-    await screen.findByText(/^Connection lost\. Prices are from \d\d:\d\d:\d\d\.$/);
+    // Closed at once; said only when it lasts longer than a moment.
+    await waitFor(() => expect(within(form()).getByRole('button', { name: 'Buy BTC' }).getAttribute('aria-disabled')).toBe('true'), { timeout: 500 });
+    await screen.findByText(/^Connection lost\. Prices are from \d\d:\d\d:\d\d\.$/, undefined, { timeout: 3000 });
     expect(await offered('100,001')).toBeTruthy();
     const closed = within(form()).getByRole('button', { name: 'Reconnecting' }) as HTMLButtonElement;
     expect(closed.disabled).toBe(true);
@@ -147,7 +149,7 @@ describe('when no order can be sent', () => {
   it('a book the service does not vouch for keeps the form closed', async () => {
     const { ws } = await openPage();
     ws.receive({ type: 'BOOK_SNAPSHOT', marketId: 1, bids: [], asks: [], bookVersion: 0, timestamp: 0, stale: true });
-    expect(await within(form()).findByRole('button', { name: 'Reconnecting' })).toBeTruthy();
+    expect(await within(form()).findByRole('button', { name: 'Reconnecting' }, { timeout: 3000 })).toBeTruthy();
     expect(await offered('100,001')).toBeTruthy();
   });
 
