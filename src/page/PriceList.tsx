@@ -7,6 +7,9 @@
  * The number of rows is fixed for the window, the best price is always next
  * to the gap row, and rows are places, not prices: a level that goes leaves
  * its row to the next one, so nothing moves and focus stays where it was.
+ *
+ * The number of a row is what is offered at that price; the bar behind it is
+ * the depth, everything offered from the best price up to that one.
  */
 import { useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
@@ -25,8 +28,14 @@ export interface PriceListProps {
   onPick: (price: number) => void;
 }
 
-/** Share of the row's width the largest level on screen covers. */
-const FULL_BAR = 60;
+/** Share of the row's width the deepest level on screen covers. */
+const FULL_BAR = 80;
+
+/** What is offered from the best price up to each level. */
+function depthOf(levels: BookLevel[]): number[] {
+  let sum = 0;
+  return levels.map(l => (sum += l.quantity));
+}
 
 export function gapText(book: OrderBook, market: Market): string {
   if (book.lastUpdate === 0) return NONE;
@@ -41,21 +50,24 @@ export function gapText(book: OrderBook, market: Market): string {
 export function PriceList({ market, orderBook, lastPrice, rows, amountDecimals, onPick }: PriceListProps) {
   const asks = orderBook.asks.slice(0, rows);
   const bids = orderBook.bids.slice(0, rows);
-  const largest = Math.max(...asks.map(l => l.quantity), ...bids.map(l => l.quantity), 0);
+  const askDepth = depthOf(asks);
+  const bidDepth = depthOf(bids);
+  // One scale for both sides, so that their depths can be compared.
+  const deepest = Math.max(0, ...askDepth, ...bidDepth);
   const loading = orderBook.lastUpdate === 0;
-  const side = { market, rows, largest, amountDecimals, loading, onPick };
+  const side = { market, rows, deepest, amountDecimals, loading, onPick };
   return (
     <div className="tabular-nums">
       <div className="flex h-6 items-center justify-between px-2 text-[13px] text-secondary">
         <span>Price, {market.quoteAsset}</span>
         <span>Amount, {market.baseAsset}</span>
       </div>
-      <Side {...side} kind="sell" title="People selling" empty="Nobody is selling right now" levels={asks} />
+      <Side {...side} kind="sell" title="People selling" empty="Nobody is selling right now" levels={asks} depth={askDepth} />
       <div className="flex h-11 items-center justify-between bg-tint px-2">
         <span className="text-[16px] font-semibold">{priceText(lastPrice, market)}</span>
         <span className="text-[13px] text-secondary">{gapText(orderBook, market)}</span>
       </div>
-      <Side {...side} kind="buy" title="People buying" empty="Nobody is buying right now" levels={bids} />
+      <Side {...side} kind="buy" title="People buying" empty="Nobody is buying right now" levels={bids} depth={bidDepth} />
     </div>
   );
 }
@@ -66,11 +78,12 @@ interface SideProps extends Pick<PriceListProps, 'market' | 'rows' | 'amountDeci
   empty: string;
   /** Best price first. */
   levels: BookLevel[];
-  largest: number;
+  depth: number[];
+  deepest: number;
   loading: boolean;
 }
 
-function Side({ kind, title, empty, levels, rows, largest, amountDecimals, market, loading, onPick }: SideProps) {
+function Side({ kind, title, empty, levels, depth, rows, deepest, amountDecimals, market, loading, onPick }: SideProps) {
   // One tab stop a side; the arrow keys walk the prices.
   const [stop, setStop] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
@@ -116,8 +129,9 @@ function Side({ kind, title, empty, levels, rows, largest, amountDecimals, marke
             >
               <span
                 aria-hidden
-                className={`absolute inset-y-[3px] right-0 rounded-[3px] ${kind === 'sell' ? 'bg-bad-bg' : 'bg-buy-bg'}`}
-                style={{ width: `${(level.quantity / largest) * FULL_BAR}%` }}
+                data-depth
+                className={`absolute inset-y-0 right-0 ${kind === 'sell' ? 'bg-bad-bg' : 'bg-buy-bg'}`}
+                style={{ width: `${(depth[i] / deepest) * FULL_BAR}%` }}
               />
               <span className={`relative ${kind === 'sell' ? 'text-bad' : 'text-buy'}`}>{price}</span>
               <span className="relative">{amountText(level.quantity, amountDecimals)}</span>
