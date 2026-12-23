@@ -14,15 +14,18 @@ import { CountUp } from './CountUp';
 import { NONE, formatAgo, formatSeq, shortHash } from '../ledger/format';
 import type { PageSize } from '../page/ports';
 import {
+  STEP,
   behindText,
   clusterView,
   distance,
   electionText,
+  isDown,
   machineText,
   nodeErrorText,
   smallMachinesText,
   snapshotText,
   stateCheckText,
+  stepOf,
   verdict,
 } from './engineView';
 import type { ClusterView, Tone } from './engineView';
@@ -113,9 +116,13 @@ function hashTitle(n: EngineNode | null, now: number): string | undefined {
 
 function NodeRows({ row, differs, phone, now }: { row: Row; differs: boolean; phone: boolean; now: number }) {
   const n = row.node;
-  const role = n?.role ? ROLE[n.role] : { word: NONE, ink: 'font-normal text-secondary' };
+  const step = n && !isDown(n) ? stepOf(n) : null;
+  const role = step ? { word: STEP[step].word, ink: 'font-semibold text-caution' } : n?.role ? ROLE[n.role] : { word: NONE, ink: 'font-normal text-secondary' };
   const name = `Node ${row.id ?? NONE}`;
-  const position = formatSeq(n?.commitPosition ?? null);
+  // What the node itself has applied. A follower's commit position can be the
+  // one its leader announced, which moves on while the node is catching up.
+  const applied = n?.appliedPosition ?? null;
+  const position = formatSeq(applied);
   const behind = behindText(n?.behindBytes ?? null);
   const error = n ? nodeErrorText(n) : undefined;
   const hash = shortHash(n?.snapshot.stateHash ?? null);
@@ -135,7 +142,7 @@ function NodeRows({ row, differs, phone, now }: { row: Row; differs: boolean; ph
             {hash}
           </td>
           <td title={`${position}, ${behind} behind`} className="truncate pt-1 pr-2 text-right leading-[18px]">
-            <CountUp value={n?.commitPosition ?? null} />
+            <CountUp value={applied} />
             <span className="block text-[13px] text-secondary">{behind} behind</span>
           </td>
         </tr>
@@ -147,7 +154,7 @@ function NodeRows({ row, differs, phone, now }: { row: Row; differs: boolean; ph
           <td title={error} className={`truncate pt-1 ${role.ink}`}>
             {role.word}
           </td>
-          <td className="truncate pt-1"><CountUp value={n?.commitPosition ?? null} /></td>
+          <td className="truncate pt-1"><CountUp value={applied} /></td>
           <td className="truncate pt-1">{behind}</td>
           <td title={hashTitle(n, now)} className={`truncate pt-1 ${hashInk}`}>
             {hash}

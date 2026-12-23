@@ -20,16 +20,16 @@ type Raw = Record<string, unknown>;
 
 function node(id: number, role: string, over: Raw = {}): Raw {
   return {
-    id, role, live: true, commitPosition: 48_211_904, behindBytes: 0, version: '1.0.0', buildCommit: 'abcdef1234567', error: null,
+    id, role, live: true, commitPosition: 48_211_904, appliedPosition: 48_211_904, behindBytes: 0, version: '1.0.0', buildCommit: 'abcdef1234567', error: null,
     snapshot: { position: 48_190_208, atUs: (NOW - 14 * MIN) * 1000, stateHash: HASH, agreement: 'matched', kind: 'full' },
     machine: MACHINE, ...over,
   };
 }
-const dead = (id: number) => node(id, 'unreachable', { live: false, commitPosition: null, behindBytes: null, version: null, snapshot: {}, error: 'timeout' });
+const dead = (id: number) => node(id, 'unreachable', { live: false, commitPosition: null, appliedPosition: null, behindBytes: null, version: null, snapshot: {}, error: 'timeout' });
 
 function cluster(over: Raw = {}): Raw {
   return {
-    configured: true, term: 7, leaderId: 1, nodes: [node(1, 'leader'), node(2, 'follower', { commitPosition: 48_211_808, behindBytes: 96 }), node(3, 'follower')],
+    configured: true, term: 7, leaderId: 1, nodes: [node(1, 'leader'), node(2, 'follower', { commitPosition: 48_211_808, appliedPosition: 48_211_808, behindBytes: 96 }), node(3, 'follower')],
     lastElection: { atUs: (NOW - 2 * 24 * 60 * MIN) * 1000, previousLeaderId: 3, leaderId: 1, previousTerm: 6, term: 7, durationMs: null, observedGapMs: 400 },
     snapshot: { position: 48_190_208, atUs: (NOW - 14 * MIN) * 1000, agreement: 'matched', comparedPosition: 48_190_208, divergedNodes: [], divergedReplicas: [] },
     ...over,
@@ -226,6 +226,23 @@ describe('EnginesPage', () => {
     expect(fact(c, 'State check')).toBe('All 3 nodes match');
     expect(el.querySelector('[data-bridge]')!.textContent).toContain('Written, entries1,284,407Read by the core1,284,402Still to read5');
     expect(el.querySelector('[data-small]')!.textContent).toBe('This demo runs on small machines: 2 vCPU each.');
+  });
+
+  it('a node that catches up shows what it applied, not what its leader announced', () => {
+    const late = node(3, 'follower', { recovery: 'catching-up', appliedPosition: 40_000_000, behindBytes: 8_211_904 });
+    show(frame({ nodes: [node(1, 'leader'), node(2, 'follower'), late] }));
+    const { container } = render(<MemoryRouter><EnginesPage size="base" height={900} /></MemoryRouter>);
+    const row = container.querySelector('[data-cluster="core"] [data-node="3"]')!.textContent!;
+    expect(row).toContain('Catching up40,000,0008,211,904 bytes');
+    expect(row).not.toContain('48,211,904');
+    expect(say().text).toBe('Core node 3 is catching up. Both clusters have a leader and keep running.');
+    expect(core().up).toBe(2);
+  });
+
+  it('an unknown position is a dash and has no distance', () => {
+    show(frame({ nodes: [node(1, 'leader'), node(2, 'follower', { recovery: 'starting', live: false, commitPosition: -1, appliedPosition: -1, behindBytes: 48_211_905 })] }));
+    expect(core().cluster.nodes[1]).toMatchObject({ commitPosition: null, appliedPosition: null, behindBytes: null });
+    expect(say().text).toMatch(/^Core node 2 is starting\. /);
   });
 
   it('a node without a version or a machine shows dashes; the machine line stays', () => {

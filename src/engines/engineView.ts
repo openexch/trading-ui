@@ -39,8 +39,21 @@ export interface ClusterView {
 
 const byId = (a: number, b: number) => a - b;
 
-const isDown = (n: EngineNode) => n.role === 'unreachable';
-const isUp = (n: EngineNode) => n.role !== null && !isDown(n) && n.live !== false;
+export const isDown = (n: EngineNode) => n.role === 'unreachable';
+
+/** What a node that answers is still doing before it is one of the cluster
+ *  again, or on its way out, by the reason it reports itself. A leader leads. */
+export const STEP = {
+  starting: { word: 'Starting', one: 'is starting', many: 'are starting' },
+  'catching-up': { word: 'Catching up', one: 'is catching up', many: 'are catching up' },
+  stopping: { word: 'Stopping', one: 'is stopping', many: 'are stopping' },
+} as const;
+type Step = keyof typeof STEP;
+const STEPS = Object.keys(STEP) as Step[];
+
+export const stepOf = (n: EngineNode): Step | null => (n.role === 'leader' ? null : (STEPS.find(s => s === n.recovery) ?? null));
+
+const isUp = (n: EngineNode) => n.role !== null && !isDown(n) && n.live !== false && stepOf(n) === null;
 
 /** Who holds another state than the majority; null when nobody is known to. */
 export function differing(c: EngineCluster): Differing | null {
@@ -132,8 +145,9 @@ function problems(v: ClusterView): string[] {
   };
   if (leaderless) about(down, 'does not answer', 'do not answer');
   else about(down, 'is down', 'are down');
-  about(nodes.filter(n => !isDown(n) && n.live === false).map(n => n.id).sort(byId), 'is not ready', 'are not ready');
-  about(nodes.filter(n => n.role === null && n.live !== false).map(n => n.id).sort(byId), 'answers only in part', 'answer only in part');
+  for (const s of STEPS) about(nodes.filter(n => !isDown(n) && stepOf(n) === s).map(n => n.id).sort(byId), STEP[s].one, STEP[s].many);
+  about(nodes.filter(n => !isDown(n) && n.live === false && stepOf(n) === null).map(n => n.id).sort(byId), 'is not ready', 'are not ready');
+  about(nodes.filter(n => n.role === null && n.live !== false && stepOf(n) === null).map(n => n.id).sort(byId), 'answers only in part', 'answer only in part');
   return out;
 }
 
