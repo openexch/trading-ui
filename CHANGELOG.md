@@ -18,6 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the movable panels, the themes and one-click trading are gone.
 - Every refusal is said in the page's own words: what happened, whether the
   order was taken, and what to do. No text of an answer reaches the screen.
+- The form says why the exchange takes no new orders: trading is paused, orders
+  cannot be traded for now, the exchange is closed, or it is checking itself. An
+  order that could not be done in time says so.
 
 ## [0.5.0-beta] - 2026-07-27
 

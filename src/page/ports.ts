@@ -2,17 +2,18 @@
 // The contracts between the parts of the trade page. The page (src/page)
 // owns the data and hands it to the parts; a part never imports another part.
 import type { Market, OrderBook, OrderSide, OrderType, TimeInForce, UserOrder } from '../types/market';
+import type { HaltCause } from '../hooks/useAdmission';
 import type { ApiResponse } from '../hooks/useApi';
 
 /** 1: below 1840 px. 2: from 1840. 3: from 2400. */
 export type PageSize = 'phone' | 'base' | 'wide' | 'huge';
 
-/** Why new orders are closed, or null. Cancelling stays open in both. */
+/** Why new orders are closed, or null. Cancelling stays open in both.
+ *  `brief`: closed for less than a second, for example while a book is read
+ *  again. No order goes out, but the words on the page do not change yet. */
 export type OrderBlock =
-  | { kind: 'halted' }
-  /** `sinceMs`: browser time of the last market frame, null when none came.
-   *  `brief`: closed for less than a second, for example while a book is read
-   *  again. No order goes out, but the words on the page do not change yet. */
+  | { kind: 'halted'; cause: HaltCause; brief: boolean }
+  /** `sinceMs`: browser time of the last market frame, null when none came. */
   | { kind: 'offline'; sinceMs: number | null; brief: boolean };
 
 /** The order the form sends. Money is exact decimal text, never a float. */

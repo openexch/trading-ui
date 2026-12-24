@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { EV, track } from '../analytics';
+import { CLOSED_CODES } from '../api/gateway';
 import { getSession } from '../auth/session';
 import { useApi } from '../hooks/useApi';
 import type { ApiResponse } from '../hooks/useApi';
@@ -20,7 +21,7 @@ import { confirmOrder, recordOrderFrame, resetProgress, useOrderProgress } from 
 import { IMMEDIATE } from '../trading/orderKinds';
 import { acceptedOrder, subscribeForm } from '../trading/orderStore';
 import type { ApiOrder, UserOrder } from '../types/market';
-import { reasonWords } from '../words/refusals';
+import { endReason, reasonWords } from '../words/refusals';
 import type { NewOrder, OrderFormProps } from './ports';
 
 type Find = Parameters<OrderFormProps['useProgress']>[0];
@@ -51,7 +52,7 @@ export function useOrderFeed(token: string | null, formVisible: boolean) {
     const shown = f !== null &&
       ('orderId' in f ? f.orderId === order.orderId : f.clientOrderId === order.clientOrderId);
     if (shown && visible.current) return;
-    const notice = { orderId: order.orderId, text: `Order refused: ${reasonWords(order.reason)}` };
+    const notice = { orderId: order.orderId, text: `Order refused: ${reasonWords(endReason(order))}` };
     setNotices(prev => (prev.some(n => n.orderId === notice.orderId) ? prev : [...prev, notice]));
   }, []);
   const closeNotice = useCallback(() => setNotices(prev => prev.slice(1)), []);
@@ -105,7 +106,7 @@ export function useOrderFeed(token: string | null, formVisible: boolean) {
     const result = await submitOrder(order, signal);
     // A gate closed without this page hearing of it: ask how things are now.
     // Not for an answer that belongs to an earlier session.
-    if (getSession() === session && result.code === 'ADMISSION_CLOSED') void admissionStore.refresh();
+    if (getSession() === session && CLOSED_CODES.has(result.code ?? '')) void admissionStore.refresh();
     return result;
   }, [submitOrder]);
 

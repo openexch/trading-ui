@@ -2,7 +2,7 @@
 import { getSession, loadSession, type Session } from '../auth/session';
 import { moneyUnits } from './decimal';
 import { TRANSFER_NOT_SENT, TRANSFER_UNKNOWN, transferRefusal } from '../words/refusals';
-import { apiRequest, logRefusal, newIdempotencyKey } from './gateway';
+import { apiRequest, CLOSED_CODES, logRefusal, newIdempotencyKey } from './gateway';
 
 export function isAssetId(value: unknown): value is string {
   return typeof value === 'string' && /^(0|[1-9][0-9]{0,9})$/.test(value) && Number(value) <= 2147483647;
@@ -53,7 +53,7 @@ export async function transferFunds(
     logRefusal('transfer', res.status, res.error);
     const { code, reason } = res.error;
     if (code === 'OUTCOME_UNKNOWN' || res.status === 408 || res.status === 504) return unknown;
-    if (res.status >= 500 && code !== 'CORE_UNAVAILABLE') return unknown;
+    if (res.status >= 500 && code !== 'CORE_UNAVAILABLE' && !CLOSED_CODES.has(code ?? '')) return unknown;
     return { success: false, message: transferRefusal({ status: res.status, code, reason, retryAfterMs: res.retryAfterMs }) };
   } catch {
     return unknown;

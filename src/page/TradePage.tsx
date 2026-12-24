@@ -72,13 +72,13 @@ export function TradePage({ window: win, markets, signedIn, orderFeed, tab, onTa
   const phone = size === 'phone';
   const [market, setMarket] = useState(markets[0]);
   const feed = useMarketFeed(market);
-  const { halted } = useAdmission(market.id);
+  const { cause, brief } = useAdmission(market.id);
   const [picked, setPicked] = useState<{ price: number; nonce: number } | null>(null);
   const [listTab, setListTab] = useState<'prices' | 'trades'>('prices');
   const [ownTab, setOwnTab] = useState<'orders' | 'balance'>('orders');
 
   const block = useMemo<OrderBlock | null>(
-    () => feed.block ?? (halted === true ? { kind: 'halted' } : null), [feed.block, halted]);
+    () => feed.block ?? (cause !== null ? { kind: 'halted', cause, brief } : null), [feed.block, cause, brief]);
   const lastPrice = feed.stats !== null && feed.stats.lastPrice > 0 ? feed.stats.lastPrice : null;
 
   // Fixed by the first price of a market, so the amounts keep their digits

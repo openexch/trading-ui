@@ -6,12 +6,14 @@ import { isDecimalString } from '../api/decimal';
 import { marketIdToApi } from '../api/marketId';
 import type { OrderProgress } from '../page/ports';
 import type { OrderStatus } from '../types/market';
+import { endReason } from '../words/refusals';
 
 interface OrderRow {
   orderId: string;
   clientOrderId: string | null;
   status: string;
   reason: string | null;
+  meReason?: number | null;
   filledQuantity: string;
 }
 
@@ -36,7 +38,7 @@ function match(rows: unknown, clientOrderId: string): Lookup {
       orderId: row.orderId,
       clientOrderId: row.clientOrderId,
       status: row.status as OrderStatus,
-      reason: row.reason ?? null,
+      reason: endReason(row),
       filledQuantity: row.filledQuantity,
       // An order row carries no traded money.
       filledQuote: null,

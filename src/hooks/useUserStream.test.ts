@@ -155,7 +155,7 @@ describe('useUserStream reconnect', () => {
     const send = (f: object) => last().onmessage?.({ data: JSON.stringify(f) });
     send({ type: 'admission', marketId: '1', gate: 'SUSPENDED', reasons: ['ADMIN'], circuitBreaker: false });
     send({ type: 'admission', gate: 'SUSPENDED', circuitBreaker: false });
-    expect(onAdmission.mock.calls).toEqual([[{ marketId: '1', gate: 'SUSPENDED', circuitBreaker: false }]]);
+    expect(onAdmission.mock.calls).toEqual([[{ marketId: '1', gate: 'SUSPENDED', circuitBreaker: false, reasons: ['ADMIN'] }]]);
     await failThenWait(1000);
     act(() => last().open());
     expect(refresh).toHaveBeenCalledTimes(2);

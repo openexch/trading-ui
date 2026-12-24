@@ -5,8 +5,8 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { createAdmissionStore, parseAdmission, useAdmission } from './useAdmission';
 import type { AdmissionFrame } from './useAdmission';
 
-const row = (marketId: string, gate: AdmissionFrame['gate'] = 'OPEN', circuitBreaker: boolean | null = false): AdmissionFrame => ({
-  marketId, gate, circuitBreaker,
+const row = (marketId: string, gate: AdmissionFrame['gate'] = 'OPEN', circuitBreaker: boolean | null = false, reasons: string[] = []): AdmissionFrame => ({
+  marketId, gate, circuitBreaker, reasons,
 });
 
 /** A store whose reads the test answers one by one. */
@@ -31,7 +31,7 @@ afterEach(() => {
 describe('parseAdmission', () => {
   it('keeps what it can read; a bad field is null; a row without a market is dropped', () => {
     expect(parseAdmission({ type: 'admission', marketId: '0', gate: 'SUSPENDED', reasons: ['ADMIN'], circuitBreaker: false })).toEqual(
-      row('0', 'SUSPENDED'),
+      row('0', 'SUSPENDED', false, ['ADMIN']),
     );
     expect(parseAdmission({ marketId: '1', gate: 'closed', circuitBreaker: 'no' })).toEqual(row('1', null, null));
     for (const bad of [null, 'x', {}, { marketId: 1, gate: 'OPEN' }]) expect(parseAdmission(bad)).toBeNull();
@@ -53,6 +53,51 @@ describe('halted', () => {
     expect(store.halted(1)).toBeNull();
     store.frame(row('0', 'SUSPENDED'));
     expect([store.halted(1), store.halted(2)]).toEqual([true, true]);
+  });
+});
+
+describe('why it is closed', () => {
+  const why = (reasons: string[], over: Partial<AdmissionFrame> = {}) => {
+    const { store } = setup();
+    store.frame({ ...row('0', 'SUSPENDED', false, reasons), ...over });
+    return store.cause(1);
+  };
+
+  it('is said for every reason, and an unknown one is a pause', () => {
+    expect(why(['NO_MATCHING'])).toBe('no-matching');
+    expect(why(['START_CHECK'])).toBe('checking');
+    expect([why(['CORE_BEHIND']), why(['MATCH_BEHIND'])]).toEqual(['closed', 'closed']);
+    for (const other of [['ADMIN'], ['BIT_17'], ['toString'], []]) expect(why(other)).toBe('paused');
+  });
+
+  it('of several the one that lasts longest is said', () => {
+    // A new exchange waits for an operator, whatever else it says.
+    expect(why(['GENESIS', 'NO_MATCHING'])).toBe('paused');
+    expect(why(['NO_MATCHING', 'CORE_BEHIND', 'START_CHECK'])).toBe('closed');
+    expect(why(['START_CHECK', 'NO_MATCHING'])).toBe('no-matching');
+  });
+
+  it('is nothing while the gate is open or not known', () => {
+    expect(why(['NO_MATCHING'], { gate: 'OPEN' })).toBeNull();
+    expect(why(['NO_MATCHING'], { gate: null })).toBeNull();
+    expect(why([], { gate: 'OPEN', circuitBreaker: true })).toBe('paused');
+  });
+
+  it('a check is brief for its first second, each time', () => {
+    vi.useFakeTimers();
+    const { store } = setup();
+    const { result } = renderHook(() => useAdmission(1, store));
+    const gate = (reasons: string[]) => act(() => store.frame(row('0', reasons.length > 0 ? 'SUSPENDED' : 'OPEN', false, reasons)));
+    gate(['START_CHECK']);
+    expect(result.current).toEqual({ halted: true, cause: 'checking', brief: true });
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(result.current.brief).toBe(false);
+    gate([]);
+    expect(result.current).toMatchObject({ cause: null, brief: false });
+    gate(['START_CHECK']);
+    expect(result.current.brief).toBe(true);
+    gate(['NO_MATCHING']);
+    expect(result.current).toMatchObject({ cause: 'no-matching', brief: false });
   });
 });
 
@@ -105,7 +150,9 @@ describe('useAdmission', () => {
     const { result } = renderHook(() => [useAdmission(1, store), useAdmission(2, store)]);
     expect(reads()).toBe(1);
     await act(() => answer([row('0'), row('1', 'SUSPENDED'), row('2')]));
-    expect(result.current).toEqual([{ halted: true }, { halted: false }]);
+    expect(result.current).toEqual([
+      { halted: true, cause: 'paused', brief: false }, { halted: false, cause: null, brief: false },
+    ]);
 
     const shown = () => document.dispatchEvent(new Event('visibilitychange'));
     shown();

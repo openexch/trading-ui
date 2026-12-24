@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useCallback } from 'react';
 import { EV, track } from '../analytics';
-import { apiRequest, logRefusal, newIdempotencyKey } from '../api/gateway';
+import { apiRequest, CLOSED_CODES, logRefusal, newIdempotencyKey } from '../api/gateway';
 import type { ApiErrorBody } from '../api/gateway';
 import { marketIdToApi } from '../api/marketId';
 import { recordSubmit } from '../ledger/orderEvents';
@@ -29,7 +29,7 @@ export interface ApiResponse extends Refusal {
 /** The 5xx answers that say nothing was applied. Any other one, a proxy's
  *  own error page included, leaves the outcome open. */
 const NOT_APPLIED: ReadonlySet<string> = new Set([
-  'ADMISSION_CLOSED', 'CORE_UNAVAILABLE', 'OVERLOADED', 'AUTH_UNAVAILABLE', 'AUTH_BUSY',
+  ...CLOSED_CODES, 'CORE_UNAVAILABLE', 'OVERLOADED', 'AUTH_UNAVAILABLE', 'AUTH_BUSY',
 ]);
 
 function isUnknown(status: number, error: ApiErrorBody): boolean {

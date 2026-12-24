@@ -22,6 +22,7 @@ import type { OrderProgress } from '../page/ports';
 import type { ApiOrder, OrderStatus } from '../types/market';
 import { addFill, fillTotals, knownQuantity } from './fills';
 import type { FillSet, FillWire } from './fills';
+import { endReason } from '../words/refusals';
 
 const MAX_ORDERS = 200;
 const MAX_READS = 8;
@@ -66,7 +67,7 @@ function viewOf(order: ApiOrder, fills: FillSet): OrderProgress {
     orderId: order.orderId,
     clientOrderId: order.clientOrderId ?? null,
     status: order.status as OrderStatus,
-    reason: order.reason ?? null,
+    reason: endReason(order),
     filledQuantity: order.filledQuantity,
     filledQuote: totals?.quote ?? null,
     averagePrice: totals?.average ?? null,
