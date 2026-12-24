@@ -160,6 +160,16 @@ describe('a hole in the book', () => {
     expect(now().block).toBeNull();
   });
 
+  it('a thin book asks for nothing', async () => {
+    const { ws, now } = await connected(); // one level a side
+    for (let s = 0, answered = 0; s < 60; s++) {
+      await pass(1000);
+      for (; answered < pings(); answered++) ws.receive(PONG);
+    }
+    expect(now().block).toBeNull();
+    expect(refreshes()).toBe(0);
+  });
+
   it('a change that follows the book blocks nothing', async () => {
     const { ws, now } = await connected();
     ws.receive(delta(5, 6));

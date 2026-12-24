@@ -10,8 +10,8 @@
  *   into them until the new market's own history has arrived.
  * - A lost connection empties nothing. The page says how old its prices are,
  *   and each part is replaced when the new connection sends it.
- * - A version gap in the book, or a book that stays thin, asks for a fresh
- *   snapshot.
+ * - A version gap in the book asks for a fresh snapshot, again and again until
+ *   it comes. A thin book asks for nothing: the market is thin.
  * - No order is taken on prices that may be old: a connection that went
  *   silent, a gap in the book, or a page that slept blocks at once, until a
  *   current book has arrived.
@@ -31,8 +31,7 @@ import type { OrderBlock } from './ports';
 /** 24 hours of 1 minute buckets; wider intervals come with their own history. */
 const MAX_LIVE_CANDLES = 1440;
 const HISTORY_LIMIT = 200;
-const THIN_BOOK_LEVELS = 18;
-const THIN_BOOK_MS = 5000;
+const BOOK_RETRY_MS = 5000;
 /** A shorter interruption closes the form without a word. */
 const BRIEF_MS = 1000;
 
@@ -229,21 +228,9 @@ export function useMarketFeed(market: Market) {
   // Ask again until a current book comes.
   useEffect(() => {
     if (status !== 'connected' || !awaitingBook) return;
-    const t = window.setInterval(requestRefresh, THIN_BOOK_MS);
+    const t = window.setInterval(requestRefresh, BOOK_RETRY_MS);
     return () => window.clearInterval(t);
   }, [status, awaitingBook, requestRefresh]);
-
-  // Self-heal a thin book: with delta-fed state, drops or seams can leave it
-  // short. A market that really is thin just confirms itself.
-  const bidDepth = orderBook.bids.length;
-  const askDepth = orderBook.asks.length;
-  useEffect(() => {
-    if (status !== 'connected') return;
-    if (bidDepth === 0 && askDepth === 0) return; // before the snapshot
-    if (bidDepth >= THIN_BOOK_LEVELS && askDepth >= THIN_BOOK_LEVELS) return;
-    const t = window.setTimeout(() => requestRefresh(), THIN_BOOK_MS);
-    return () => window.clearTimeout(t);
-  }, [status, bidDepth, askDepth, requestRefresh]);
 
   const changeInterval = useCallback((next: ChartInterval) => {
     if (next === wantRef.current.interval) return;
