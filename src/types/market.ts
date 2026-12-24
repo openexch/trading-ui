@@ -84,8 +84,6 @@ export interface BookDeltaMessage {
   type: 'BOOK_DELTA';
   marketId: number;
   changes: BookDeltaChange[];
-  bidVersion: number;
-  askVersion: number;
   /** This delta advances the book fromVersion -> bookVersion. */
   bookVersion: number;
   fromVersion: number;

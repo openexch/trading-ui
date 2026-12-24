@@ -26,8 +26,6 @@ const delta = (marketId: number, price: number): BookDeltaMessage => ({
   type: 'BOOK_DELTA',
   marketId,
   changes: [{ price, quantity: 1, orderCount: 1, side: 'BID', updateType: 'UPDATE_LEVEL' }],
-  bidVersion: 0,
-  askVersion: 0,
   bookVersion: 0,
   fromVersion: 0,
   timestamp: price,
