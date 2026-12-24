@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-/** The words of the result box. They describe the order as it was sent, never
+/** The words of "Your order". They describe the order as it was sent, never
  *  the form as it is now, and only amounts the exchange reported. */
 import { moneyUnits } from '../api/decimal';
 import type { NewOrder, OrderProgress } from '../page/ports';
@@ -64,8 +64,12 @@ export function acceptedText(sent: SentOrder, progress: OrderProgress | null): R
   const quantity = wireUnits(order.quantity);
   const name = kindName(kind);
   const price = order.price === undefined ? null : readText(wireUnits(order.price), grid.priceDecimals);
+  const trigger = order.stopPrice === undefined ? null : readText(wireUnits(order.stopPrice), grid.priceDecimals);
   const what = kind === 'now' ? `About ${baseText(quantity)}`
-    : name === null ? `${baseText(quantity)} at ${price} ${market.quoteAsset}` : `${name}, ${baseText(quantity)}`;
+    : name === null ? `${baseText(quantity)} at ${price} ${market.quoteAsset}`
+      // An order that waits for its trigger says the trigger below.
+      : price === null || order.stopPrice !== undefined ? `${name}, ${baseText(quantity)}`
+        : `${name}, ${baseText(quantity)} at ${price}`;
 
   if (progress === null || !isSettled(sent, progress)) {
     return { tone: 'plain', lines: ['Order accepted', what, 'Waiting for the result.'] };
@@ -80,8 +84,10 @@ export function acceptedText(sent: SentOrder, progress: OrderProgress | null): R
       tone: 'waiting',
       lines: [
         'Your order is waiting',
-        filled > 0n ? `${did} ${readText(filled, grid.quantityDecimals)} of ${baseText(quantity)} so far` : what,
-        'You can cancel it under My orders.',
+        filled > 0n ? `${did} ${readText(filled, grid.quantityDecimals)} of ${baseText(quantity)} so far`
+          : trigger !== null && progress.status === 'PENDING_TRIGGER' ? `Starts at ${trigger} ${market.quoteAsset}, ${baseText(quantity)}`
+            : what,
+        filled > 0n && price !== null ? `The rest waits at ${price} ${market.quoteAsset}.` : 'You can cancel it under My orders.',
       ],
     };
   }

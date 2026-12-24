@@ -3,8 +3,12 @@
  * Which market, its price and its day, and at the end one sentence: that the
  * money is not real, or what is wrong now. A refusal that arrives late takes
  * the same place, so it can appear without moving anything.
+ *
+ * A row over the page on the phone and at the base size; the head of the chart's
+ * box on the larger ones.
  */
 import { useCallback, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { AssetLogo } from '../markets/AssetLogo';
 import { EngineStrip } from '../engines/EngineStrip';
 import type { Market, MarketStats } from '../types/market';
@@ -12,6 +16,7 @@ import type { TickerMap } from '../utils/tickers';
 import { clockText, NONE, percentText, priceText } from './format';
 import { MarketPicker } from './MarketPicker';
 import type { OrderBlock, PageSize } from './ports';
+import { RollingPrice } from './RollingPrice';
 import type { RejectNotice } from './useOrderFeed';
 
 export interface MarketRowProps {
@@ -36,7 +41,7 @@ export function MarketRow({ size, market, markets, stats, tickers, block, notice
   const change = (
     <span className={`text-[14px] ${!priced ? 'text-secondary' : priced.priceChangePercent < 0 ? 'text-bad' : 'text-buy'}`}>
       {priced ? percentText(priced.priceChangePercent) : NONE}
-      {!phone && ' today'}
+      {size === 'base' && ' today'}
     </span>
   );
   const picker = (
@@ -77,9 +82,7 @@ export function MarketRow({ size, market, markets, stats, tickers, block, notice
     </>
   );
   const price = (
-    <span className={`text-[20px] leading-9 font-semibold ${block?.kind === 'offline' && !block.brief ? 'text-secondary' : ''}`}>
-      {priceText(priced?.lastPrice, market)}
-    </span>
+    <RollingPrice text={priceText(priced?.lastPrice, market)} size={size} dim={block?.kind === 'offline' && !block.brief} />
   );
   const sentence = <Sentence phone={phone} block={block} notice={notice} onCloseNotice={onCloseNotice} />;
 
@@ -98,8 +101,21 @@ export function MarketRow({ size, market, markets, stats, tickers, block, notice
       </section>
     );
   }
+  if (size !== 'base') {
+    return (
+      <section aria-label="Market" className={`flex flex-none items-center gap-6 pt-2 text-[14px] whitespace-nowrap tabular-nums ${size === 'huge' ? 'h-20' : 'h-16'}`}>
+        {picker}
+        {price}
+        <Fact name="Today">{change}</Fact>
+        <Fact name="High">{priceText(priced?.high24h, market)}</Fact>
+        <Fact name="Low">{priceText(priced?.low24h, market)}</Fact>
+        <span className="flex-1" />
+        {sentence}
+      </section>
+    );
+  }
   return (
-    <section aria-label="Market" className="flex h-12 flex-none items-center gap-5 px-4 text-[14px] whitespace-nowrap tabular-nums">
+    <section aria-label="Market" className="flex h-12 flex-none items-center gap-5 px-4 max-[960px]:gap-3 text-[14px] whitespace-nowrap tabular-nums">
       {picker}
       {price}
       {change}
@@ -108,6 +124,15 @@ export function MarketRow({ size, market, markets, stats, tickers, block, notice
       <span className="flex-1" />
       {sentence}
     </section>
+  );
+}
+
+function Fact({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <span className="flex-none leading-5">
+      <span className="block text-[13px] text-secondary">{name}</span>
+      <span className="block font-medium">{children}</span>
+    </span>
   );
 }
 

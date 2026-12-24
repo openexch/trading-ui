@@ -43,7 +43,7 @@ function upText(v: ClusterView): string {
 function Cluster({ v }: { v: ClusterView }) {
   const leaderless = v.leader.kind === 'choosing' || v.leader.kind === 'none';
   const someDown = v.up < v.cluster.nodes.length;
-  const upTone = v.differs ? 'font-semibold text-bad' : v.tone === 'update' ? 'text-blue' : someDown ? 'font-semibold text-caution' : '';
+  const upTone = v.differs ? 'font-semibold text-bad' : v.tone === 'update' ? 'text-link' : someDown ? 'font-semibold text-caution' : '';
   return (
     <span data-engine={v.key} data-tone={v.tone} className="flex items-center gap-2 whitespace-nowrap">
       <span aria-hidden="true" className={`size-2 flex-none rounded-full ${DOT[v.tone]}`} />

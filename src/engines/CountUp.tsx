@@ -9,11 +9,10 @@
  */
 import { useLayoutEffect, useRef } from 'react';
 import { formatSeq } from '../ledger/format';
+import { wantsMotion } from '../ui/motion';
 
 const COUNT_MS = 1000;
 const STEP_MS = 40;
-
-const wantsMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === false;
 
 export function CountUp({ value }: { value: number | null }) {
   const ref = useRef<HTMLSpanElement>(null);

@@ -4,7 +4,6 @@ import { EV, track } from '../analytics';
 import { apiRequest, logRefusal, newIdempotencyKey } from '../api/gateway';
 import type { ApiErrorBody } from '../api/gateway';
 import { marketIdToApi } from '../api/marketId';
-import { recordSubmit } from '../ledger/orderEvents';
 import type { NewOrder } from '../page/ports';
 import type { Refusal } from '../words/refusals';
 
@@ -82,7 +81,6 @@ export function useApi() {
       console.warn('[order] not sent:', err);
       return { success: false, notSent: true };
     }
-    const sentAt = Date.now();
     try {
       // 201: the core accepted the order with its hold. The matching engine's
       // decision arrives later on the user stream.
@@ -102,8 +100,6 @@ export function useApi() {
         console.warn('[order] the answer has no order id');
         return { success: false, status: res.status, outcomeUnknown: true };
       }
-      // The trail's first step: this browser's own record of the submit.
-      recordSubmit(orderId, { sentAt, roundTripMs: Date.now() - sentAt });
       return { success: true, orderId };
     } catch (err) {
       // A failed fetch does not say whether the request left.
