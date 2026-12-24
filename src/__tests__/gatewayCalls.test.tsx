@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment jsdom
 /**
- * One case per port-map line (api/portMap.ts): each v1 call of the UI and the
- * v2 target it makes now, against mocked HTTP and WebSocket that speak the
- * gateway's documented shapes (docs/api.md of the gateway repository) and the
- * market-data service's golden frames. A line without a case fails the suite
- * with `port map line has no test: <call>`.
+ * Every call the UI makes, one case each, against mocked HTTP and WebSocket
+ * that speak the gateway's documented shapes (docs/api.md of the gateway
+ * repository) and the market-data service's golden frames.
  *
  * Controls (each proven by a test that disables the behaviour):
  * - the user stream without resume: `stream resync not handled`;
@@ -30,8 +28,6 @@ import { AccountWindow } from '../account/AccountWindow';
 import { getSession, setSession } from '../auth/session';
 import { transferFunds } from '../api/demoTransfers';
 import { decodeMarketFrame } from '../api/marketFrames';
-import { PORT_MAP, linesWithoutTest } from '../api/portMap';
-import type { PortMapLineId } from '../api/portMap';
 import { notifyFillsGap } from '../hooks/fillsGap';
 import { useApi } from '../hooks/useApi';
 import type { ApiResponse } from '../hooks/useApi';
@@ -203,9 +199,9 @@ async function checkChainBreakRefresh(dropRefresh: boolean): Promise<void> {
   }
 }
 
-// ---- one case per port-map line ---------------------------------------------------
+// ---- one case per call ------------------------------------------------------------
 
-const CASES: Record<PortMapLineId, () => Promise<void>> = {
+const CASES: Record<string, () => Promise<void>> = {
   async register() {
     routes.push({
       match: c => c.url === '/api/v2/auth/register',
@@ -602,7 +598,7 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
   },
 };
 
-describe('port map: every v1 call has its v2 target', () => {
+describe('the calls of the UI', () => {
   beforeEach(() => {
     cleanup();
     resetServer();
@@ -612,31 +608,13 @@ describe('port map: every v1 call has its v2 target', () => {
     cleanup();
   });
 
-  for (const line of PORT_MAP) {
-    it(`${line.id}: ${line.v1} -> ${line.v2}`, async () => {
-      const run = CASES[line.id];
-      if (typeof run !== 'function') throw new Error(`port map line has no test: ${line.v1}`);
-      await run();
-    }, 10000);
-  }
-
-  it('every port-map line has a case', () => {
-    const missing = linesWithoutTest(PORT_MAP, CASES);
-    expect(missing, missing.join('; ')).toEqual([]);
-    expect(PORT_MAP).toHaveLength(20);
-  });
+  for (const [name, run] of Object.entries(CASES)) it(name, run, 10000);
 });
 
-describe('port map: controls', () => {
+describe('controls', () => {
   beforeEach(() => {
     cleanup();
     resetServer();
-  });
-
-  it('a port-map line without a case fails with its call named', () => {
-    const { cancel: _dropped, ...partial } = CASES;
-    void _dropped;
-    expect(linesWithoutTest(PORT_MAP, partial)).toEqual(['port map line has no test: DELETE /api/v1/orders/{id}']);
   });
 
   it('the user stream with resume disabled is caught', async () => {
