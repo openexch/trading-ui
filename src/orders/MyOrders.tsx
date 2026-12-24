@@ -12,7 +12,7 @@ import type { MyOrdersProps, PageSize } from '../page/ports';
 import { gridOf, readText, wireUnits } from '../trading/units';
 import type { Market, UserOrder } from '../types/market';
 import { OrderPath } from './OrderPath';
-import { DASH, orderWords, statusWords, timeOfDay } from './orderText';
+import { orderWords, priceText, statusWords, timeOfDay } from './orderText';
 import { useSeenOrders } from './progress';
 import { orderRows } from './rows';
 import type { OrderRow } from './rows';
@@ -21,12 +21,6 @@ import type { CancelState } from './useCancels';
 
 const COLUMNS = 'grid-cols-[24px_84px_140px_120px_120px_minmax(0,1fr)_92px]';
 const PHONE_COLUMNS = 'grid-cols-[24px_1.5fr_1fr_84px]';
-
-function priceText(value: number | null, market: Market | undefined): string {
-  if (value === null) return DASH;
-  const decimals = market ? gridOf(market).priceDecimals : 2;
-  return value.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-}
 
 /** Decimals every amount shows. A finer amount shows all it has. */
 const AMOUNT_DECIMALS = 5;
