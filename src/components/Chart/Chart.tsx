@@ -53,25 +53,25 @@ export function toBars(candles: CandleData[]): CandlestickData<UTCTimestamp>[] {
   return [...byTime.values()].sort((a, b) => a.time - b.time);
 }
 
-/** One mark a candle, at the price of its last own trade: an order can trade
- *  in a hundred parts. A trade no candle on screen holds has no mark. */
+/** One mark a candle, clear of it and of the dot: an order can trade in a
+ *  hundred parts. A trade no candle on screen holds has no mark. */
 export function markersOf(marks: OrderMarks | null, candles: CandleData[]): SeriesMarker<UTCTimestamp>[] {
   if (marks === null || candles.length === 0) return [];
   const step = candles.length > 1 ? candles[candles.length - 1].time - candles[candles.length - 2].time : 60;
-  const byCandle = new Map<number, number>();
-  for (const t of [...marks.trades].sort((a, b) => a.at - b.at)) {
+  const times = new Set<number>();
+  for (const t of marks.trades) {
     const seconds = t.at / 1000;
     let i = candles.length - 1;
     while (i >= 0 && candles[i].time > seconds) i--;
     if (i < 0 || (i === candles.length - 1 && seconds >= candles[i].time + step)) continue;
-    byCandle.set(candles[i].time, t.price);
+    times.add(candles[i].time);
   }
-  return [...byCandle].map(([time, price]) => ({
+  return [...times].sort((a, b) => a - b).map(time => ({
     time: toLocalChartTime(time) as UTCTimestamp,
-    price,
-    position: marks.buy ? 'atPriceBottom' : 'atPriceTop',
+    position: marks.buy ? 'belowBar' : 'aboveBar',
     shape: marks.buy ? 'arrowUp' : 'arrowDown',
     color: C.mark,
+    size: 1.5,
     text: marks.buy ? 'B' : 'S',
   }));
 }

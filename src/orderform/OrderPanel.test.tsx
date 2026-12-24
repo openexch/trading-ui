@@ -35,8 +35,8 @@ const network = vi.fn(async () => asResponse({ status: 200, body: { items: recor
 const panel = (over: Partial<OrderPanelProps>) => (
   <OrderPanel box={FULL} phone={false} result={null} action={null} followed={null} {...over} />
 );
-const following = (p: OrderProgress | null, over: Partial<OrderPanelProps> = {}) =>
-  panel({ result: acceptedText(sent, p), followed: { sent, orderId: '7', progress: p }, ...over });
+const following = (p: OrderProgress | null, over: Partial<OrderPanelProps> = {}, orderId = '7') =>
+  panel({ result: acceptedText(sent, p), followed: { sent, orderId, progress: p }, ...over });
 const settle = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 const status = () => screen.getByRole('status').textContent;
 const region = () => screen.getByRole('region', { name: 'Your order' });
@@ -176,7 +176,7 @@ describe('the light', () => {
   });
 
   it('goes once from place to place, says it is a replay, and leaves nothing', async () => {
-    const view = render(following(DONE));
+    const view = render(following(DONE, {}, 'once'));
     // The words are there before the light is.
     expect(status()).toContain('Bought 0.00200 BTC');
     expect(lit()).toBeNull();
@@ -187,7 +187,12 @@ describe('the light', () => {
     act(() => playing[playing.length - 1].onfinish!());
     expect(lit()).toBeNull();
     expect(screen.queryByText('Shown slower than it happened')).toBeNull();
-    view.rerender(following({ ...DONE }));
+    view.rerender(following({ ...DONE }, {}, 'once'));
+    await settle();
+    expect(lit()).toBeNull();
+    // Nor when the reader comes back from another page.
+    view.unmount();
+    render(following(DONE, {}, 'once'));
     await settle();
     expect(lit()).toBeNull();
   });
@@ -199,7 +204,7 @@ describe('the light', () => {
     act(() => { window.dispatchEvent(new Event('resize')); });
     expect(lit()).toBeNull();
     view.unmount();
-    const again = render(following(DONE));
+    const again = render(following(DONE, {}, '8'));
     await settle();
     expect(lit()).toBeTruthy();
     again.unmount();
@@ -209,12 +214,12 @@ describe('the light', () => {
 
   it('is not there for less motion or on the phone', async () => {
     reduced = true;
-    const calm = render(following(DONE));
+    const calm = render(following(DONE, {}, '9'));
     await settle();
     expect(lit()).toBeNull();
     calm.unmount();
     reduced = false;
-    render(following(DONE, { phone: true, box: COMPACT }));
+    render(following(DONE, { phone: true, box: COMPACT }, '10'));
     await settle();
     expect(lit()).toBeNull();
     expect(playing).toHaveLength(0);

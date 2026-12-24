@@ -35,6 +35,10 @@ export interface PriceListProps {
 /** Longer than any price at this size, so no bar reaches under one. */
 const PRICE_ROOM = 100;
 
+/** Bars shorter than this share end behind the amount: there the bright edge
+ *  would run through its digits. */
+const EDGE_FROM = 0.3;
+
 /** What is offered from the best price up to each level. */
 function depthOf(levels: BookLevel[]): number[] {
   let sum = 0;
@@ -148,7 +152,7 @@ function Side({ kind, title, empty, levels, depth, rows, deepest, amountDecimals
               <span aria-hidden className="absolute inset-y-0 right-0 overflow-hidden" style={{ left: PRICE_ROOM }}>
                 <span
                   data-depth
-                  className={`absolute inset-0 border-l-2 bg-linear-to-r transition-transform duration-300 ${kind === 'sell' ? 'border-bad from-bad-bg to-bad-bg/30' : 'border-buy from-buy-bg to-buy-bg/30'}`}
+                  className={`absolute inset-0 border-l-2 bg-linear-to-r transition-transform duration-300 ${kind === 'sell' ? 'from-bad-bg to-bad-bg/30' : 'from-buy-bg to-buy-bg/30'} ${depth[i] / deepest < EDGE_FROM ? 'border-transparent' : kind === 'sell' ? 'border-bad' : 'border-buy'}`}
                   style={{ transform: `translateX(${100 - (depth[i] / deepest) * 100}%)` }}
                 />
               </span>

@@ -69,12 +69,12 @@ describe('the marks of an order', () => {
   const marks = (buy: boolean, ...trades: [number, number][]) =>
     ({ marketId: 1, buy, trades: trades.map(([s, price]) => ({ at: (first + s) * 1000, price })) });
 
-  it('stand in the candle of the trade at its price, one a candle', () => {
+  it('stand in the candle of the trade, one a candle', () => {
     expect(markersOf(marks(true, [61, 100], [119.9, 101.5], [121, 99]), candles)).toMatchObject([
-      { time: toLocalChartTime(first + 60), price: 101.5, text: 'B', position: 'atPriceBottom' },
-      { time: toLocalChartTime(first + 120), price: 99, text: 'B' },
+      { time: toLocalChartTime(first + 60), text: 'B', position: 'belowBar' },
+      { time: toLocalChartTime(first + 120), text: 'B' },
     ]);
-    expect(markersOf(marks(false, [61, 100]), candles)).toMatchObject([{ text: 'S', position: 'atPriceTop' }]);
+    expect(markersOf(marks(false, [61, 100]), candles)).toMatchObject([{ text: 'S', position: 'aboveBar' }]);
   });
 
   it('are left out where no candle holds the trade', () => {

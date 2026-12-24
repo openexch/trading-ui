@@ -170,17 +170,20 @@ function Position({ name, value }: { name: string; value: number | null }) {
   );
 }
 
+/** The order whose light was shown last. Not in the component: it is built
+ *  anew when the reader comes back from another page. */
+let shownFor: string | null = null;
+
 /** The replay of one order, once, when its trades are known. */
 function useReplay(followed: Followed | null, items: Items, known: boolean, allowed: boolean) {
   const [light, setLight] = useState<{ orderId: string; stops: Box[] } | null>(null);
-  const shownFor = useRef<string | null>(null);
   const orderId = followed?.orderId ?? null;
   const sent = followed?.sent ?? null;
   useEffect(() => {
-    if (!allowed || !known || orderId === null || sent === null || shownFor.current === orderId) return;
+    if (!allowed || !known || orderId === null || sent === null || shownFor === orderId) return;
     const fill = items?.find(i => i.event === 'FILL' && i.lastPrice !== null);
     if (!fill) return;
-    shownFor.current = orderId;
+    shownFor = orderId;
     if (!wantsMotion() || typeof Element.prototype.animate !== 'function') return;
     const stops = beamStops({
       buy: sent.order.side === 'BID', price: Number(fill.lastPrice), tradeId: fill.tradeId,
