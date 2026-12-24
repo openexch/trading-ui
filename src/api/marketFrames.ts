@@ -58,8 +58,9 @@ export interface BookDeltaWire {
   type: 'BOOK_DELTA';
   marketId: number;
   changes: BookChangeWire[];
-  bidVersion: number;
-  askVersion: number;
+  /** Not read here. Optional while the gateway stops sending them. */
+  bidVersion?: number;
+  askVersion?: number;
   bookVersion: number;
   fromVersion: number;
   timestamp: number;
@@ -228,8 +229,8 @@ export const FRAME_SCHEMA = {
     type: 'str',
     marketId: 'num',
     changes: { arrayOf: CHANGE },
-    bidVersion: 'num',
-    askVersion: 'num',
+    'bidVersion?': 'num',
+    'askVersion?': 'num',
     bookVersion: 'num',
     fromVersion: 'num',
     timestamp: 'us',
@@ -398,8 +399,6 @@ export function decodeMarketFrame(raw: unknown): WebSocketMessage {
           side: c.side,
           updateType: c.updateType,
         })),
-        bidVersion: f.bidVersion,
-        askVersion: f.askVersion,
         bookVersion: f.bookVersion,
         fromVersion: f.fromVersion,
         timestamp: parseGatewayTime(f.timestamp, 'timestamp'),

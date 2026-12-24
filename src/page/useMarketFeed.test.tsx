@@ -18,7 +18,7 @@ const level = (price: number) => ({ price: String(price), quantity: '1', orderCo
 const book = (ask: number, bookVersion: number, over = {}) =>
   ({ type: 'BOOK_SNAPSHOT', marketId: 1, bids: [level(99)], asks: [level(ask)], bookVersion, timestamp: T, ...over });
 const delta = (fromVersion: number, bookVersion: number, marketId = 1) => ({
-  type: 'BOOK_DELTA', marketId, fromVersion, bookVersion, bidVersion: bookVersion, askVersion: bookVersion, timestamp: T,
+  type: 'BOOK_DELTA', marketId, fromVersion, bookVersion, timestamp: T,
   changes: [{ ...level(150), side: 'ASK', updateType: 'NEW_LEVEL' }],
 });
 const PONG = { type: 'PONG', timestamp: T };

@@ -195,6 +195,16 @@ describe('market frames: the schema refuses a changed wire', () => {
   });
 });
 
+describe('market frames: a delta without the side versions', () => {
+  it('decodes to the same message as one that carries them', () => {
+    const raw = JSON.parse(golden('book_delta_80'));
+    const without = { ...raw };
+    delete without.bidVersion;
+    delete without.askVersion;
+    expect(decodeMarketFrame(without)).toEqual(decodeMarketFrame(raw));
+  });
+});
+
 describe('market frames: type level', () => {
   it('wire types carry decimal strings and JSON numbers where the schema table says', () => {
     expectTypeOf<BookLevelWire>().toEqualTypeOf<{ price: string; quantity: string; orderCount: number }>();
