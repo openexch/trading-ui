@@ -36,6 +36,7 @@ import { useMarketTickers } from '../hooks/useMarketTickers';
 import { useOrderHistory } from '../hooks/useOrderHistory';
 import { useUserStream } from '../hooks/useUserStream';
 import { setMarketList } from '../markets/marketStore';
+import { progressOf } from '../orders/progress';
 import type { NewOrder } from '../page/ports';
 import {
   appWithMarketSocket, calls, callsTo, chooseMarket, marketButton, onSolana, renderApp, resetServer, routes, signIn,
@@ -306,6 +307,31 @@ const CASES: Record<string, () => Promise<void>> = {
     expect(calls.some(c => /\/accounts\//.test(c.url))).toBe(false);
   },
 
+  async 'balances and fills of the stream'() {
+    signIn();
+    const usd = { assetId: '0', asset: 'USD', available: '10000', locked: '0' };
+    routes.push({ match: c => c.url === '/api/v2/balances', reply: { status: 200, body: { assets: [{ ...usd, total: '10000' }] } } });
+    await appWithMarketSocket();
+    const ws = sockets('/ws/v2')[0];
+    ws.open();
+    fireEvent.click(screen.getByRole('tab', { name: 'My balance' }));
+    const shown = () => screen.getByRole('list', { name: 'My balance' }).textContent;
+    await waitFor(() => expect(shown()).toContain('10,000.00'));
+    ws.receive({ type: 'snapshot', channel: 'balances', assets: [usd] });
+    ws.receive({ type: 'balance', ...usd, available: '9349.995', locked: '650.005' });
+    expect(shown()).toContain('9,349.995 free, 650.005 held');
+    ws.receive({ type: 'order', eventSeq: 9, event: 'FILL', order: apiOrder({ status: 'FILLED', filledQuantity: '0.5', remainingQuantity: '0' }) });
+    ws.receive({ type: 'fill', eventSeq: 9, fill: { tradeId: '5', orderId: '1042', marketId: '1', side: 'BUY', price: '99000', quantity: '0.5', maker: null, executedAt: 1 } });
+    expect(progressOf('1042')).toMatchObject({ filledQuote: '49500', averagePrice: '99000' });
+    // The connection goes: the amounts stay. Another session: they do not.
+    ws.drop();
+    expect(shown()).toContain('9,349.995 free, 650.005 held');
+    expect(callsTo('GET', '/api/v2/balances')).toHaveLength(1);
+    expect(callsTo('GET', /orderId=1042/)).toHaveLength(0);
+    act(() => setSession({ token: 'another', userId: 2, username: 'bob' }));
+    expect(shown()).not.toContain('9,349');
+  },
+
   async deposit() {
     signIn();
     const asset = { assetId: '0', demoTransferMax: '100000' };
@@ -481,7 +507,7 @@ const CASES: Record<string, () => Promise<void>> = {
     ws.open();
     expect(ws.frames().slice(0, 2)).toEqual([
       { op: 'auth', token: 'dev:1' },
-      { op: 'subscribe', channels: ['orders'] },
+      { op: 'subscribe', channels: ['orders', 'fills', 'balances'] },
     ]);
     ws.receive({ type: 'order', eventSeq: 5, event: 'ACK_NEW', order: apiOrder() });
     ws.receive({ type: 'admission', marketId: '0', gate: 'OPEN', reasons: [], circuitBreaker: false });

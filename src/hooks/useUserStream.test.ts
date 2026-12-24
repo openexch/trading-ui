@@ -161,6 +161,32 @@ describe('useUserStream reconnect', () => {
     expect(refresh).toHaveBeenCalledTimes(2);
   });
 
+  it('hands fills and balances on, each with the token of its connection', async () => {
+    const onFill = vi.fn();
+    const onBalances = vi.fn();
+    renderHook(() => useUserStream({ token: 'tok', onOrderEvent: () => {}, onFill, onBalances }));
+    act(() => last().open());
+    const send = (f: object) => last().onmessage?.({ data: JSON.stringify(f) });
+    const usd = { assetId: '0', asset: 'USD', available: '9.5', locked: '0.5' };
+    const fill = { tradeId: '5', orderId: '1042', marketId: '1', side: 'BUY', price: '10', quantity: '1', maker: null, executedAt: 1 };
+    send({ type: 'fill', eventSeq: 80, fill });
+    expect(onFill.mock.calls).toEqual([[fill]]);
+    send({ type: 'snapshot', channel: 'balances', assets: [usd] });
+    send({ type: 'balance', ...usd, available: '8' });
+    send({ type: 'balance', ...usd, available: 8 }); // not readable: a change was missed
+    send({ type: 'resync', reason: 'EVENT_GAP' });
+    await failThenWait(1000);
+    await failThenWait(1500);
+    expect(onBalances.mock.calls).toEqual([
+      ['tok', { kind: 'snapshot', rows: [usd] }],
+      ['tok', { kind: 'change', row: { ...usd, available: '8' } }],
+      ['tok', { kind: 'gap' }],
+      ['tok', { kind: 'gap' }],
+      ['tok', { kind: 'lost' }],
+      ['tok', { kind: 'down' }],
+    ]);
+  });
+
   it('opens nothing after sign-out during a slow retry', async () => {
     const { rerender } = start();
     await failFastAttempts();
@@ -202,7 +228,7 @@ describe('useUserStream reconnect', () => {
     expect(sockets()).toBe(2);
     act(() => last().open());
     expect(last().sent.map(f => JSON.parse(f))).toEqual([
-      { op: 'subscribe', channels: ['orders'], resume: { eventSeq: 77 } },
+      { op: 'subscribe', channels: ['orders', 'fills', 'balances'], resume: { eventSeq: 77 } },
     ]);
     expect(result.current.status).toBe('connected');
   });

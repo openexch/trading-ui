@@ -17,7 +17,7 @@ import { useEngineFeed } from '../hooks/useEngineFeed';
 import { useOrders } from '../hooks/useOrders';
 import { useUserStream } from '../hooks/useUserStream';
 import { engineStore } from '../ledger/engineStore';
-import { confirmOrder, recordOrderFrame, resetProgress, useOrderProgress } from '../orders/progress';
+import { confirmOrder, recordFill, recordOrderFrame, resetProgress, useOrderProgress } from '../orders/progress';
 import { IMMEDIATE } from '../trading/orderKinds';
 import { acceptedOrder, subscribeForm } from '../trading/orderStore';
 import type { ApiOrder, UserOrder } from '../types/market';
@@ -66,6 +66,7 @@ export function useOrderFeed(token: string | null, formVisible: boolean) {
   const { status: streamStatus } = useUserStream({
     token,
     onOrderEvent,
+    onFill: recordFill,
     onSnapshot: applySnapshot,
     onConnected: seedOpenOrders,
     onEngine: engineStore.engine,

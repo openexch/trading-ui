@@ -5,10 +5,10 @@
  * order when it ends).
  *
  * An order frame carries the filled quantity and no money. The money comes
- * from the caller's fills, GET /api/v2/fills, read when a frame says more is
- * filled than the known fills cover. That history runs a moment behind the
- * stream, so a read that is still short is repeated, a bounded number of
- * times. Nothing here runs on a timer of its own.
+ * from the `fill` frames, one per trade, right behind the order's frame.
+ * GET /api/v2/fills is read only for fills this visit was not told: from
+ * before it, or lost in a gap. That history runs a moment behind the stream,
+ * so a read that is still short is repeated, a bounded number of times.
  */
 import { useSyncExternalStore } from 'react';
 import { apiRequest } from '../api/gateway';
@@ -27,7 +27,8 @@ import { endReason } from '../words/refusals';
 const MAX_ORDERS = 200;
 const MAX_READS = 8;
 const MAX_PAGES = 10;
-/** Frames of one match come in a burst, and the history needs a moment. */
+/** The fill frame comes right behind the order frame: no read is needed when
+ *  it covers what is filled. */
 const FIRST_READ_MS = 150;
 const RETRY_MS = 500;
 /** A longer Retry-After means there is no history service, not a lag. */
@@ -110,6 +111,17 @@ export function recordOrderFrame(order: ApiOrder): void {
   if (isShort(entry)) scheduleRead(entry, FIRST_READ_MS);
   changed();
   notifyOrderEvent(order.orderId);
+}
+
+/** One fill frame. For an order no frame has named there is nothing to add it
+ *  to; its fills are read should it be named later. */
+export function recordFill(fill: FillWire): void {
+  const entry = entries.get(fill.orderId);
+  if (!entry) return;
+  addFill(entry.fills, fill);
+  if (!isShort(entry)) clearTimeout(entry.timer);
+  entry.view = viewOf(entry.order, entry.fills);
+  changed();
 }
 
 const isShort = (e: Entry) => knownQuantity(e.fills) < filled(e.order);

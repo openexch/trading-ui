@@ -6,6 +6,9 @@ import { STREAM_WS_URL } from '../config';
 import type { ApiOrder, ConnectionStatus } from '../types/market';
 import { parseElectionFrame, parseEngineFrame } from '../ledger/engine';
 import type { ElectionEvent, EngineStatus } from '../ledger/engine';
+import type { FillWire } from '../orders/fills';
+import { notifyBalances, parseBalanceFrame } from './balanceFrames';
+import type { BalanceEvent } from './balanceFrames';
 import { notifyFillsGap } from './fillsGap';
 import { noticeMarkets, refreshMarkets } from '../markets/marketStore';
 import { admissionStore, parseAdmission } from './useAdmission';
@@ -19,6 +22,8 @@ interface UseUserStreamOptions {
   token: string | null;
   /** One `order` frame: the order's full state after an event. */
   onOrderEvent: (order: ApiOrder) => void;
+  /** One `fill` frame: a trade of one order, after the order's own frame. */
+  onFill?: (fill: FillWire) => void;
   /** An orders `snapshot`: the full open set; replaces what is held. */
   onSnapshot?: (orders: ApiOrder[]) => void;
   /** After each (re)connect and subscribe; used to (re)seed via REST. */
@@ -32,6 +37,9 @@ interface UseUserStreamOptions {
    *  resync, or after a reconnect that could not resume). Default: tell the
    *  mounted fills lists to re-read GET /api/v2/fills (fillsGap.ts). */
   onFillsGap?: (eventSeq: number) => void;
+  /** The balances, and what became of the connection that tells them, with
+   *  its token. Default: tell the balances provider (balanceFrames.ts). */
+  onBalances?: (token: string, event: BalanceEvent) => void;
   /** An `engine` frame: both clusters and the bridge (display telemetry). */
   onEngine?: (status: EngineStatus) => void;
   /** An `election` frame: a leader election's start or end. */
@@ -79,20 +87,23 @@ function seqOf(v: unknown): number | null {
 /**
  * The user stream (`/ws/v2` on oe-stream). Auth by the `bearer` subprotocol
  * (first-frame `{"op":"auth"}` for a token that is not a subprotocol token),
- * one `{"op":"subscribe","channels":["orders"]}`, typed frames with an
- * exchange-wide `eventSeq`. The last eventSeq seen (order, heartbeat, pong,
+ * one `subscribe` to orders, fills and balances, typed frames; all but the
+ * balances with an exchange-wide `eventSeq`. The last one seen (order, fill,
+ * heartbeat, pong,
  * snapshot asOf) is kept per session; a reconnect subscribes with
  * `resume:{eventSeq}` so the stream replays the gap, or answers `resync`
- * and a fresh snapshot.
+ * and a fresh snapshot. The balances come whole on every connect.
  */
 export function useUserStream({
   token,
   onOrderEvent,
+  onFill,
   onSnapshot,
   onConnected,
   onResync,
   resume = true,
   onFillsGap = notifyFillsGap,
+  onBalances = notifyBalances,
   onEngine,
   onElection,
   onAdmission,
@@ -116,6 +127,10 @@ export function useUserStream({
   // Refs so handler changes never force a reconnect
   const onOrderEventRef = useRef(onOrderEvent);
   onOrderEventRef.current = onOrderEvent;
+  const onFillRef = useRef(onFill);
+  onFillRef.current = onFill;
+  const onBalancesRef = useRef(onBalances);
+  onBalancesRef.current = onBalances;
   const onSnapshotRef = useRef(onSnapshot);
   onSnapshotRef.current = onSnapshot;
   const onConnectedRef = useRef(onConnected);
@@ -153,7 +168,7 @@ export function useUserStream({
     setStatus('disconnected');
   }, [clearTimers]);
 
-  const handleFrame = useCallback((frame: Record<string, unknown>) => {
+  const handleFrame = useCallback((frame: Record<string, unknown>, tok: string) => {
     switch (frame.type) {
       case 'order': {
         seen(seqOf(frame.eventSeq));
@@ -164,7 +179,17 @@ export function useUserStream({
         }
         return;
       }
+      case 'fill': {
+        seen(seqOf(frame.eventSeq));
+        const fill = frame.fill as FillWire | undefined;
+        if (fill && typeof fill.orderId === 'string') onFillRef.current?.(fill);
+        return;
+      }
+      case 'balance':
+        onBalancesRef.current(tok, parseBalanceFrame(frame));
+        return;
       case 'snapshot': {
+        if (frame.channel === 'balances') onBalancesRef.current(tok, parseBalanceFrame(frame));
         if (frame.channel !== 'orders') return;
         const asOf = seqOf((frame.asOf as { eventSeq?: unknown } | undefined)?.eventSeq);
         seen(asOf);
@@ -190,6 +215,8 @@ export function useUserStream({
         const reason = typeof frame.reason === 'string' ? frame.reason : 'UNKNOWN';
         console.warn('[stream] resync:', reason);
         onResyncRef.current?.(reason);
+        // Balance changes were lost with the events; they are not sent again.
+        onBalancesRef.current(tok, { kind: 'gap' });
         return;
       }
       case 'error':
@@ -213,8 +240,6 @@ export function useUserStream({
         }
         return;
       }
-      // subscribed, fill, balance: not used by this UI (fills and balances
-      // are read through REST).
       default:
         return;
     }
@@ -233,8 +258,10 @@ export function useUserStream({
       const protocols = wsAuthProtocols(tok);
       const ws = new WebSocket(userStreamUrl(), protocols);
       wsRef.current = ws;
+      let opened = false;
 
       ws.onopen = () => {
+        opened = true;
         setStatus('connected');
         // The user's own order events arrive here. Losing it means fills
         // stop appearing on screen while the orders are real.
@@ -243,7 +270,7 @@ export function useUserStream({
         }
         reconnectAttemptRef.current = 0;
         if (!protocols) ws.send(JSON.stringify({ op: 'auth', token: tok }));
-        const sub: Record<string, unknown> = { op: 'subscribe', channels: ['orders'] };
+        const sub: Record<string, unknown> = { op: 'subscribe', channels: ['orders', 'fills', 'balances'] };
         if (resumeRef.current && lastSeqRef.current !== null) sub.resume = { eventSeq: lastSeqRef.current };
         // A reconnect without resume gets a fresh snapshot and no replay:
         // fills between the two connections were missed.
@@ -274,7 +301,7 @@ export function useUserStream({
         if (wsRef.current === ws) watchRef.current?.heard();
         try {
           const frame = JSON.parse(event.data) as unknown;
-          if (frame && typeof frame === 'object' && !Array.isArray(frame)) handleFrame(frame as Record<string, unknown>);
+          if (frame && typeof frame === 'object' && !Array.isArray(frame)) handleFrame(frame as Record<string, unknown>, tok);
         } catch (e) {
           console.error('[stream] Failed to parse message:', e);
         }
@@ -296,6 +323,7 @@ export function useUserStream({
         if (wsRef.current !== ws) return; // superseded by a newer socket
         wsRef.current = null;
         if (!tokenRef.current) return; // logged out: stay closed
+        onBalancesRef.current(tok, { kind: opened ? 'lost' : 'down' });
         if (event.code === CLOSE_RESYNC) {
           // Queue bound reached: reconnect now and resume from the last seq.
           reconnectAttemptRef.current = 0;
@@ -306,6 +334,7 @@ export function useUserStream({
           console.error('[stream] The credential was refused: not reconnecting');
           clearTimers();
           setStatus('error');
+          onBalancesRef.current(tok, { kind: 'down' }); // no further try will say it
         };
         if (event.code === CLOSE_POLICY && REFUSED_REASONS.includes(event.reason)) {
           refused();

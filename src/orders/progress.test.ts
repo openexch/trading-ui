@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { notifyFillsGap } from '../hooks/fillsGap';
 import { apiError, apiOrder, asResponse } from '../test/wire';
 import type { Reply } from '../test/wire';
-import { confirmOrder, progressOf, recordOrderFrame, resetProgress, useOrderProgress } from './progress';
+import { confirmOrder, progressOf, recordFill, recordOrderFrame, resetProgress, useOrderProgress } from './progress';
 
 const fill = (tradeId: string, price: string, quantity: string, orderId = '1042') => ({ tradeId, orderId, price, quantity });
 const page = (...items: unknown[]): Reply => ({ status: 200, body: { items, nextCursor: null, asOf: { eventSeq: 1 } } });
@@ -78,6 +78,33 @@ describe('order frames', () => {
 });
 
 describe('the money of an order', () => {
+  it('comes from the fill frames behind the order frames, without a read', async () => {
+    recordOrderFrame(part());
+    recordFill(fill('1', '45261.2', '0.2'));
+    expect(progressOf('1042')).toMatchObject({ filledQuote: '9052.24', averagePrice: '45261.2' });
+    recordOrderFrame(done());
+    // The price of a part of the order is not its price.
+    expect(progressOf('1042')).toMatchObject({ filledQuote: null, averagePrice: null });
+    recordFill(fill('2', '45261.30000001', '0.3'));
+    recordFill(fill('2', '45261.30000001', '0.3')); // replayed after a reconnect
+    expect(progressOf('1042')).toMatchObject({ filledQuote: '22630.63', averagePrice: '45261.26000001' });
+    recordFill(fill('3', '1', '1', '77')); // an order nobody named
+    expect(progressOf('77')).toBeNull();
+    await wait(600_000);
+    expect(urls).toEqual([]);
+  });
+
+  it('reads only the fills the stream did not bring', async () => {
+    replies(page(fill('2', '200', '0.3'), fill('1', '100', '0.2')));
+    recordOrderFrame(done());
+    recordFill(fill('2', '200', '0.3'));
+    expect(progressOf('1042')!.averagePrice).toBeNull();
+    await wait(150);
+    expect(progressOf('1042')).toMatchObject({ filledQuote: '80', averagePrice: '160' });
+    await wait(600_000);
+    expect(urls).toHaveLength(1);
+  });
+
   it('is unknown until the fills add up, then exact', async () => {
     replies(page(fill('1', '45261.2', '0.2')), page(fill('2', '45261.30000001', '0.3'), fill('1', '45261.2', '0.2')));
     recordOrderFrame(done());
