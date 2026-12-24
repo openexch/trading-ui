@@ -27,7 +27,7 @@ CI runs tests and the production build, plus Trivy scanning.
 - **Respect the frozen OMS wire.** Money arrives as exact decimal strings
   and ids as JSON strings; never round-trip them through JS floats. Send no
   `userId` in request bodies (identity comes from the bearer token).
-- **One light theme, fixed places.** Colours come from the tokens in
+- **One dark theme, fixed places.** Colours come from the tokens in
   `src/index.css`; nothing changes its size when its text changes. See
   `DESIGN.md`.
 - **Performance.** Market-data WebSocket messages are conflated and

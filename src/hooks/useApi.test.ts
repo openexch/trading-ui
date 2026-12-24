@@ -3,7 +3,6 @@
 import { renderHook } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import type { NewOrder } from '../page/ports';
-import { clearSubmits, submitTimeOf } from '../ledger/orderEvents';
 import { toOrderBody, useApi } from './useApi';
 
 const ORDER: NewOrder = {
@@ -17,7 +16,6 @@ const api = () => renderHook(() => useApi()).result.current;
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  clearSubmits();
 });
 
 describe('submitOrder', () => {
@@ -30,7 +28,6 @@ describe('submitOrder', () => {
       marketId: '1', side: 'BUY', type: 'MARKET', timeInForce: 'IOC', quantity: '0.0022', budget: '100', clientOrderId: ORDER.clientOrderId,
     });
     expect((init.headers as Record<string, string>)['Idempotency-Key']).toBe(ORDER.idempotencyKey);
-    expect(submitTimeOf('1042')).not.toBeNull();
     expect(toOrderBody({ ...ORDER, side: 'ASK', budget: undefined, stopPrice: '44000' })).toMatchObject({ side: 'SELL', stopPrice: '44000' });
   });
 

@@ -1,35 +1,41 @@
 @import "tailwindcss";
 
-/* The colours, type and shapes of every page. One light theme. The chart
+/* The colours, type and shapes of every page. One dark theme. The chart
    draws on a canvas and mirrors these in components/Chart/palette.ts; the
    token test fails when the two drift or a text pair falls below AA. */
 @theme {
   --font-sans: 'IBM Plex Sans', Arial, sans-serif;
 
-  --color-page: #f7f9fd;
-  --color-surface: #ffffff;
-  --color-ink: #172434;
-  --color-secondary: #536174;
-  --color-heading: #47576c;
-  --color-rule: #dfe6ef;
-  --color-edge: #c8d3e0;
-  --color-tint: #f3f7fd;
-  --color-selected: #eff5fe;
+  --color-page: #080d14;
+  --color-surface: #0f1722;
+  --color-ink: #e8eef6;
+  --color-secondary: #93a4b9;
+  --color-heading: #a9b8cb;
+  --color-rule: #1c2838;
+  --color-edge: #2b3b50;
+  --color-tint: #162232;
+  --color-selected: #14304f;
 
-  --color-blue: #1f63d6;
-  --color-blue-strong: #1752b3;
-  --color-buy: #0a7d72;
-  --color-buy-bg: #e6f4f1;
-  --color-buy-edge: #b5dcd5;
-  --color-bad: #b3261e;
-  --color-bad-bg: #fbe7e4;
-  --color-bad-edge: #ecc9c6;
-  --color-attention: #fff1c2;
-  --color-caution: #8a5a00;
-  --color-caution-bg: #fff4d6;
-  --color-caution-edge: #ecd9a0;
-  --color-request-bg: #eef5ff;
-  --color-request-edge: #c4d9fa;
+  /* Blue under white text; `link` is the blue that is itself read or seen on
+     a dark ground. */
+  --color-blue: #2a6fe8;
+  --color-blue-strong: #2160d2;
+  --color-link: #7db2ff;
+  --color-buy: #35d6b6;
+  --color-buy-bg: #0f3b38;
+  --color-buy-edge: #1d6a60;
+  --color-buy-hit: #1f8f7c;
+  --color-bad: #ff7a70;
+  --color-bad-bg: #43201f;
+  --color-bad-edge: #7d3632;
+  --color-bad-hit: #a8423b;
+  --color-attention: #5c4300;
+  --color-caution: #f2bd53;
+  --color-caution-bg: #33270c;
+  --color-caution-edge: #6b531a;
+  --color-request-bg: #122b4d;
+  --color-request-edge: #2b5490;
+  --color-beam: #4fd8ff;
 
   --radius-sm: 5px;
   --radius-md: 7px;
@@ -41,6 +47,8 @@
   --animate-flow-y: flow-y 1.8s ease-in-out infinite;
   --animate-ring: ring 1.8s ease-out infinite;
   --animate-next: next 1.8s ease-in-out infinite;
+  /* The last price in the chart. */
+  --animate-pulse-dot: pulse-dot 2.4s ease-out infinite;
 
   @keyframes flow-x {
     to { transform: translateX(400%); }
@@ -52,15 +60,25 @@
     from { transform: scale(1); opacity: 0.6; }
     70%, to { transform: scale(1.4); opacity: 0; }
   }
+  @keyframes pulse-dot {
+    from { transform: scale(1); opacity: 0.4; }
+    80%, to { transform: scale(3.6); opacity: 0; }
+  }
   @keyframes next {
     from, to { opacity: 0; }
     50% { opacity: 0.45; }
   }
 
-  --shadow-pop: 0 8px 24px rgba(22, 32, 42, 0.16);
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.6);
+  --shadow-glow: 0 0 18px rgba(42, 111, 232, 0.4);
 }
 
 @layer base {
+  /* Scrollbars, autofill and whatever else the browser draws itself. */
+  :root {
+    color-scheme: dark;
+  }
+
   html,
   body,
   #root {
@@ -80,17 +98,17 @@
     cursor: pointer;
   }
 
-  /* A thin line, dark enough to be seen on white. */
+  /* A thin line, light enough to be seen on every ground. */
   :focus-visible {
-    outline: 1.5px solid color-mix(in srgb, var(--color-blue) 75%, white);
+    outline: 1.5px solid var(--color-link);
     outline-offset: 1px;
   }
 
   /* A field in hand: its own border turns blue, with a soft edge. */
   input:focus-visible {
-    outline: 1px solid var(--color-blue);
+    outline: 1px solid var(--color-link);
     outline-offset: -1px;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue) 14%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue) 35%, transparent);
   }
 
   /* No spinners: a number changes only when somebody types it. */

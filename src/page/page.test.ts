@@ -4,7 +4,7 @@ import { TEST_MARKETS } from '../test/markets';
 import type { CandleData, Market, OrderBook } from '../types/market';
 import { foldLiveCandle } from '../utils/candles';
 import { amountDecimals, amountText, percentText, priceText } from './format';
-import { columnHeight, levelRows, tradeRows } from './layout';
+import { columnHeight, FORM_HEIGHT, formColumn, levelRows, tradeRows } from './layout';
 import { findMarkets, quotesOf } from './MarketPicker';
 import { gapText } from './PriceList';
 import { pageSizeFor } from './usePageSize';
@@ -20,9 +20,33 @@ describe('the space budget', () => {
     expect(columnHeight('base', 600)).toBe(648);
     expect(levelRows('base', 648)).toBe(8);
     expect(levelRows('wide', columnHeight('wide', 960))).toBe(12);
-    expect(levelRows('huge', columnHeight('huge', 1320))).toBe(18);
+    expect(levelRows('huge', columnHeight('huge', 1290))).toBe(18);
     expect(levelRows('huge', 4000)).toBe(20);
     expect(levelRows('phone', 0)).toBe(8);
+  });
+
+  it('gives the form 520, the order what fits under it, and the balance a box only where it is worth one', () => {
+    const at = (size: 'base' | 'wide' | 'huge', window: number) => {
+      const column = columnHeight(size, window);
+      return { column, ...formColumn(size, column) };
+    };
+    const small = { full: false, panel: 112, balance: false };
+    expect(at('base', 768)).toEqual({ column: 648, ...small });
+    expect(at('wide', 768)).toEqual({ column: 680, ...small });
+    expect(at('base', 950)).toEqual({ column: 814, ...small });
+    expect(at('wide', 950)).toEqual({ column: 862, full: true, panel: 326, balance: false });
+    expect(at('base', 1290)).toEqual({ column: 1154, full: true, panel: 618, balance: false });
+    expect(at('huge', 1290)).toEqual({ column: 1202, full: true, panel: 356, balance: true });
+    for (let column = 648; column < 1600; column++) {
+      for (const size of ['base', 'wide', 'huge'] as const) {
+        const { full, panel, balance } = formColumn(size, column);
+        const left = column - FORM_HEIGHT - 16 - panel;
+        expect(left).toBeGreaterThanOrEqual(0);
+        expect(full).toBe(column >= 836);
+        if (full) expect(panel).toBeGreaterThanOrEqual(290);
+        if (balance) expect(left - 16).toBeGreaterThanOrEqual(200);
+      }
+    }
   });
 
   it('never needs more height than there is', () => {

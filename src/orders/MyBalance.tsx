@@ -41,6 +41,7 @@ export function MyBalance({ signedIn }: MyBalanceProps) {
       {rows.map(r => (
         <li
           key={r.code}
+          data-asset={r.code}
           className="flex h-9 items-center justify-between gap-3 border-t border-rule px-2 text-[14px]"
         >
           <span className="flex min-w-0 items-center gap-2">

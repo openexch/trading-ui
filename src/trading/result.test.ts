@@ -46,6 +46,12 @@ describe('result', () => {
     expect(acceptedText(sent('limit', '44000'), progress({ status: 'NEW' })))
       .toEqual({ tone: 'waiting', lines: ['Your order is waiting', '0.00220 BTC at 44,000.00 USD', 'You can cancel it under My orders.'] });
     expect(acceptedText(sent('stop'), progress({ status: 'PENDING_TRIGGER' })).lines[1]).toBe('Stop, 0.00220 BTC');
+    const stop = sent('stop');
+    const stopped = { ...stop, order: { ...stop.order, stopPrice: '44000' } };
+    expect(acceptedText(stopped, progress({ status: 'PENDING_TRIGGER' })).lines[1]).toBe('Starts at 44,000.00 USD, 0.00220 BTC');
+    expect(acceptedText(sent('iceberg', '44000'), progress({ status: 'NEW' })).lines[1]).toBe('Iceberg, 0.00220 BTC at 44,000.00');
+    expect(acceptedText(sent('limit', '44000'), progress({ status: 'PARTIALLY_FILLED', filledQuantity: '0.001' })).lines)
+      .toEqual(['Your order is waiting', 'Bought 0.00100 of 0.00220 BTC so far', 'The rest waits at 44,000.00 USD.']);
     expect(acceptedText(sent('now'), progress({ status: 'NEW' })).lines[0]).toBe('Order accepted');
     expect(acceptedText(sent('limit', '44000'), null).lines[0]).toBe('Order accepted');
   });

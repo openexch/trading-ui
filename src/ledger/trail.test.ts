@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiError, asResponse } from '../test/wire';
 import type { Reply } from '../test/wire';
-import { clearSubmits, notifyOrderEvent, recordSubmit, submitTimeOf, subscribeOrderEvents } from './orderEvents';
+import { notifyOrderEvent, subscribeOrderEvents } from './orderEvents';
 import { parseTrailItem, readTrail } from './trail';
 
 const item = (over: Record<string, unknown>) => ({
@@ -52,16 +52,6 @@ describe('reading', () => {
 });
 
 describe('order events', () => {
-  beforeEach(clearSubmits);
-
-  it('submit times are kept per order, and the oldest go first', () => {
-    expect(submitTimeOf('0')).toBeNull();
-    for (let i = 0; i < 501; i++) recordSubmit(String(i), { sentAt: i, roundTripMs: 2 });
-    expect(submitTimeOf('0')).toBeNull();
-    expect(submitTimeOf('1')).toEqual({ sentAt: 1, roundTripMs: 2 });
-    expect(submitTimeOf('500')).toEqual({ sentAt: 500, roundTripMs: 2 });
-  });
-
   it('an order event reaches every listener until it leaves', () => {
     const heard = vi.fn();
     const off = subscribeOrderEvents(heard);

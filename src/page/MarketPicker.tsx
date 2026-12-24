@@ -166,7 +166,7 @@ export function MarketPicker({ phone, markets, selected, stats, tickers, anchor,
               onClick={() => onSelect(m)}
               className={`grid ${columns} cursor-pointer items-center gap-x-3 border-t border-rule pl-4 text-[14px] tabular-nums ${
                 phone ? 'h-12 pr-4' : 'h-9 pr-2'
-              } ${m.id === selected.id ? 'bg-selected' : 'hover:bg-tint'} ${i === active ? 'outline-1 -outline-offset-1 outline-blue' : ''}`}
+              } ${m.id === selected.id ? 'bg-selected' : 'hover:bg-tint'} ${i === active ? 'outline-1 -outline-offset-1 outline-link' : ''}`}
             >
               {phone ? (
                 <span className="flex min-w-0 items-center gap-2.5">

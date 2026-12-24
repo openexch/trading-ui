@@ -101,7 +101,7 @@ function OpenDialog({
   return createPortal(
     <div
       ref={backdropRef}
-      className={`fixed inset-0 z-50 grid bg-ink/40 ${
+      className={`fixed inset-0 z-50 grid bg-black/65 ${
         sheet ? 'items-end' : 'place-items-center p-4'
       }`}
       onPointerDown={(e) => {

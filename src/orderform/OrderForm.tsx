@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The order form: buy or sell, now or at my price, how much. It says what the
- * order will do before it is sent and what became of it after. The rules live
- * in src/trading; this file draws them and wires the presses.
+ * order will do before it is sent; what became of it stands in the panel under
+ * it (OrderPanel). The rules live in src/trading; this file draws them and
+ * wires the presses.
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { EV, track } from '../analytics';
 import { useBalances } from '../hooks/useBalances';
+import { FORM_HEIGHT, PHONE_FORM_HEIGHT } from '../page/layout';
 import type { OrderFormProps, OrderProgress } from '../page/ports';
 import { forMarket, movesPrice, newDraft, settleFields, withAmount, withKind, withMaxSell, withPickedPrice, withSide } from '../trading/draft';
 import type { Draft } from '../trading/draft';
@@ -24,12 +26,12 @@ import { SENDING_TEXT, UNKNOWN_TEXT, acceptedText, further, isSettled, refusedTe
 import type { ResultText } from '../trading/result';
 import { gridOf, numberUnits, quoteText, readText, unitsText } from '../trading/units';
 import { NumberField } from './NumberField';
-import { ResultBox } from './ResultBox';
-import type { ResultAction } from './ResultBox';
+import { OrderPanel } from './OrderPanel';
+import type { Followed, ResultAction } from './OrderPanel';
 import { TypeMenu } from './TypeMenu';
 
 export function OrderForm(props: OrderFormProps) {
-  const { market, orderBook, lastPrice, size, signedIn, block, pickedPrice, onNeedAccount, onSubmit, useProgress } = props;
+  const { market, orderBook, lastPrice, size, panel, signedIn, block, pickedPrice, onNeedAccount, onSubmit, useProgress, onMarks } = props;
   const phone = size === 'phone';
   const ids = useId();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -156,6 +158,10 @@ export function OrderForm(props: OrderFormProps) {
 
   const { result, action } = resultOf(sending, progress, block !== null, onSubmit);
 
+  const sent = sending?.phase === 'accepted' ? sending.sent : null;
+  const followed = useMemo<Followed | null>(
+    () => (sent && orderId !== null ? { sent, orderId, progress } : null), [sent, orderId, progress]);
+
   const field = (name: FieldName, label: string, unit: string, small = false) => (
     <NumberField
       key={name}
@@ -183,9 +189,11 @@ export function OrderForm(props: OrderFormProps) {
   const more = kindName(kind);
 
   return (
+    <>
     <section
       aria-label="Place an order"
-      className={`relative box-border flex h-[648px] w-full flex-col gap-4 bg-surface text-ink ${phone ? 'px-4 py-3' : 'p-5'}`}
+      className={`relative box-border flex w-full flex-none flex-col gap-3 bg-surface text-ink ${phone ? 'px-4 py-3' : 'rounded-lg border border-rule px-5 py-4'}`}
+      style={{ height: phone ? PHONE_FORM_HEIGHT : FORM_HEIGHT }}
     >
       <div role="group" aria-label="Buy or sell" className="box-border flex h-10 flex-none gap-[3px] rounded-md bg-tint p-[3px] text-[14px]">
         <button type="button" aria-pressed={buy} onClick={() => edit(d => withSide(d, market, 'BID'))} className={`${segment(buy, 'text-buy')} flex-1`}>Buy</button>
@@ -250,10 +258,11 @@ export function OrderForm(props: OrderFormProps) {
         )}
       </div>
 
-      <p data-ph-mask className={`m-0 h-[72px] flex-none overflow-hidden leading-6 tabular-nums ${phone ? 'text-[16px]' : 'text-[14px]'}`}>{sentence}</p>
+      <p data-ph-mask className={`m-0 flex-none overflow-hidden tabular-nums ${phone ? 'h-[72px] text-[16px] leading-6' : 'h-15 text-[14px] leading-5'}`}>{sentence}</p>
 
       <button
         type="button"
+        data-beam="go"
         disabled={looksClosed}
         // Not `disabled` for a moment's block: that would drop the focus.
         aria-disabled={closed}
@@ -262,14 +271,12 @@ export function OrderForm(props: OrderFormProps) {
           // A held Enter clicks a focused button again and again.
           if (e.repeat) e.preventDefault();
         }}
-        className={`h-11 flex-none rounded-md border font-semibold transition-colors ${phone ? 'text-[16px]' : 'text-[14px]'} ${looksClosed ? 'cursor-not-allowed border-rule bg-page text-secondary' : 'border-blue bg-blue text-surface hover:border-blue-strong hover:bg-blue-strong'}`}
+        className={`h-11 flex-none rounded-md border font-semibold transition-colors ${phone ? 'text-[16px]' : 'text-[14px]'} ${looksClosed ? 'cursor-not-allowed border-rule bg-page text-secondary' : 'border-blue bg-blue text-white shadow-glow hover:border-blue-strong hover:bg-blue-strong'}`}
       >
         {goText}
       </button>
 
-      <p id={`${ids}note`} data-ph-mask className={`m-0 -mt-1 h-10 flex-none overflow-hidden text-[14px] leading-5 tabular-nums ${wrong ? 'text-bad' : 'text-secondary'}`}>{note}</p>
-
-      <ResultBox result={result} action={action} />
+      <p id={`${ids}note`} data-ph-mask className={`m-0 h-10 flex-none overflow-hidden text-[14px] leading-5 tabular-nums ${wrong ? 'text-bad' : 'text-secondary'}`}>{note}</p>
 
       {menuOpen && (
         <TypeMenu
@@ -278,10 +285,12 @@ export function OrderForm(props: OrderFormProps) {
           onPick={pickKind}
           onClose={() => setMenuOpen(false)}
           current={kind}
-          className={phone ? 'inset-x-4 top-[128px]' : 'inset-x-5 top-[136px]'}
+          className={phone ? 'inset-x-4 top-[124px]' : 'inset-x-5 top-[128px]'}
         />
       )}
     </section>
+    <OrderPanel box={panel} phone={phone} result={result} action={action} followed={followed} onMarks={onMarks} />
+    </>
   );
 }
 

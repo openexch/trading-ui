@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import type { IChartApi, Logical } from 'lightweight-charts';
 import { TEST_MARKETS } from '../../test/markets';
-import { Chart } from './Chart';
+import { Chart, markersOf, toLocalChartTime } from './Chart';
 
 const made = vi.hoisted(() => ({ charts: [] as unknown[], size: { width: 0, height: 0 } }));
 vi.mock('lightweight-charts', async original => {
@@ -61,5 +61,25 @@ describe('the first view', () => {
 
   it('is the same when the page was hidden while the candles came', () => {
     expect(draw({ width: 0, height: 0 })).toEqual({ spacing: 13, free: 1 });
+  });
+});
+
+describe('the marks of an order', () => {
+  const first = candles[0].time;
+  const marks = (buy: boolean, ...trades: [number, number][]) =>
+    ({ marketId: 1, buy, trades: trades.map(([s, price]) => ({ at: (first + s) * 1000, price })) });
+
+  it('stand in the candle of the trade at its price, one a candle', () => {
+    expect(markersOf(marks(true, [61, 100], [119.9, 101.5], [121, 99]), candles)).toMatchObject([
+      { time: toLocalChartTime(first + 60), price: 101.5, text: 'B', position: 'atPriceBottom' },
+      { time: toLocalChartTime(first + 120), price: 99, text: 'B' },
+    ]);
+    expect(markersOf(marks(false, [61, 100]), candles)).toMatchObject([{ text: 'S', position: 'atPriceTop' }]);
+  });
+
+  it('are left out where no candle holds the trade', () => {
+    expect(markersOf(marks(true, [-1, 100], [300 * 60, 100]), candles)).toEqual([]);
+    expect(markersOf(null, candles)).toEqual([]);
+    expect(markersOf(marks(true, [1, 100]), [])).toEqual([]);
   });
 });

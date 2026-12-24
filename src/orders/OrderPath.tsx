@@ -6,33 +6,16 @@
  * once.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode, RefObject } from 'react';
-import { submitTimeOf } from '../ledger/orderEvents';
+import type { RefObject } from 'react';
 import { findMarket } from '../markets/marketStore';
 import type { PageSize } from '../page/ports';
 import { readText, wireUnits } from '../trading/units';
 import { lifeRecords, lifeStops } from './life';
-import type { LifeRecord, Stop, StopKind, StopState } from './life';
+import type { LifeRecord, Stop } from './life';
 import { DASH, priceText, timeWithMs } from './orderText';
 import type { OrderRow } from './rows';
+import { after, STAGGER_MS, StopDot } from './StopDot';
 import { useOrderTrail } from './useOrderTrail';
-
-const CROSS = <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />;
-const ICON: Readonly<Record<StopKind, ReactNode>> = {
-  taken: <path d="M2.5 8l11-5-4 11-2.2-4.6z" />,
-  price: <><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3l2 1.5" /></>,
-  market: <path d="M2.5 13.5h11M4 11V7M8 11V3M12 11V5.5" />,
-  trade: <path d="M3 5.5h9.5L10 3M13 10.5H3.5L6 13" />,
-  end: <path d="M3 8.5L6.5 12 13 4.5" />,
-};
-
-const DOT: Readonly<Record<StopState, string>> = {
-  past: 'border-buy-edge bg-buy-bg text-buy',
-  now: 'border-request-edge bg-request-bg text-blue',
-  ahead: 'border-dashed border-edge bg-surface text-secondary',
-  over: 'border-edge bg-tint text-secondary',
-  bad: 'border-bad-edge bg-bad-bg text-bad',
-};
 
 /** The stops stand side by side from here on, and below it one under the
  *  other. Under `ROOMY` a line of text may need a second row. */
@@ -61,26 +44,11 @@ function useLayout(box: RefObject<HTMLElement | null>, size: PageSize): Layout {
   return layout;
 }
 
-/** A fast order passes several stops in one frame: each stop then lights up
- *  a little after the one before it. */
-const STAGGER_MS = 120;
 const TENTH_MS = 30;
-const after = (ms: number) => ({ transitionDelay: `${ms}ms` });
 
 /** The order is on its way from stop `i` to the next one. */
 const onWay = (stops: Stop[], i: number) =>
   stops[stops.length - 1].state === 'ahead' && stops[i].state !== 'ahead' && stops[i + 1]?.state === 'ahead';
-
-function Dot({ stop, at }: { stop: Stop; at: number }) {
-  return (
-    <span className={`relative grid size-7 flex-none place-items-center rounded-full border transition-colors duration-300 ${DOT[stop.state]}`} style={after(at * STAGGER_MS)}>
-      {stop.state === 'now' && <span aria-hidden="true" className="absolute -inset-px animate-ring rounded-full border-2 border-blue opacity-0" />}
-      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-        {stop.state === 'over' || stop.state === 'bad' ? CROSS : ICON[stop.kind]}
-      </svg>
-    </span>
-  );
-}
 
 function Line({ stops, at, down = false }: { stops: Stop[]; at: number; down?: boolean }) {
   const passed = stops[at + 1].state !== 'ahead';
@@ -125,7 +93,7 @@ function Across({ stops, roomy }: { stops: Stop[]; roomy: boolean }) {
       {stops.map((s, i) => (
         <li key={s.kind} data-stop={s.kind} data-state={s.state} className={`min-w-0 ${s.kind === 'price' ? 'flex-[1.4]' : 'flex-1'}`}>
           <span className="flex h-7 items-center gap-2 pr-2">
-            <Dot stop={s} at={i} />
+            <StopDot stop={s} at={i} />
             {s.tenths !== undefined
               ? <Bar tenths={s.tenths} at={i} moving={s.state === 'now'} />
               : i < stops.length - 1 && <Line stops={stops} at={i} />}
@@ -148,7 +116,7 @@ function Down({ stops }: { stops: Stop[] }) {
       {stops.map((s, i) => (
         <li key={s.kind} data-stop={s.kind} data-state={s.state} className="relative flex min-h-[84px] gap-3 pb-2">
           {i < stops.length - 1 && <Line stops={stops} at={i} down />}
-          <Dot stop={s} at={i} />
+          <StopDot stop={s} at={i} />
           <span className="min-w-0 flex-1 pt-1">
             <Label stop={s} />
             <span className="block text-[13px] leading-[18px] text-secondary" data-ph-mask>
@@ -209,7 +177,6 @@ export function OrderPath({ row, size }: { row: OrderRow; size: PageSize }) {
   const stops = lifeStops(row, items, {
     base, quote, trigger: shown(row.stopPrice), price: shown(row.price),
   });
-  const submit = submitTimeOf(row.orderId);
   const box = useRef<HTMLDivElement>(null);
   const layout = useLayout(box, size);
   const down = layout === 'down';
@@ -223,7 +190,7 @@ export function OrderPath({ row, size }: { row: OrderRow; size: PageSize }) {
       {open ? 'Hide log positions' : 'Log positions'}
     </button>
   );
-  const said = <p className={`m-0 text-[13px] leading-[18px] text-secondary ${down ? 'min-h-[18px] pt-1' : 'mt-1 h-[72px] overflow-hidden'}`}>{note ?? (submit && `The answer took ${Math.round(submit.roundTripMs)} ms.`)}</p>;
+  const said = <p className={`m-0 text-[13px] leading-[18px] text-secondary ${down ? 'min-h-[18px] pt-1' : 'mt-1 h-[72px] overflow-hidden'}`}>{note}</p>;
   const table = open && (
     <Records
       records={lifeRecords(items ?? [])}

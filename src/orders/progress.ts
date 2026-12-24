@@ -43,6 +43,7 @@ interface Entry {
 
 const entries = new Map<string, Entry>();
 let seen: readonly ApiOrder[] = [];
+let own: ReadonlySet<string> = new Set();
 /** Moves on every reset: an answer to an earlier session's read is dropped. */
 let epoch = 0;
 /** One fill read at a time: a replay after a reconnect can name many orders. */
@@ -57,6 +58,7 @@ const subscribe = (l: () => void) => {
 };
 function changed(): void {
   seen = [...entries.values()].map(e => e.order);
+  own = new Set([...entries.values()].flatMap(e => [...e.fills.keys()].map(id => tradeKey(e.order.marketId, id))));
   for (const l of [...listeners]) l();
 }
 
@@ -242,4 +244,13 @@ export function progressOf(orderId: string): OrderProgress | null {
 /** The latest frame of every order seen, renewed on every change. */
 export function useSeenOrders(): readonly ApiOrder[] {
   return useSyncExternalStore(subscribe, () => seen);
+}
+
+export const tradeKey = (marketId: string | number, tradeId: string) => `${marketId}/${tradeId}`;
+
+/** The caller's own trades of the orders seen, as `tradeKey`s. A trade of the
+ *  public tape with the same key is the caller's: the matching engine gives
+ *  every trade one id, and both feeds carry it. */
+export function useOwnTrades(): ReadonlySet<string> {
+  return useSyncExternalStore(subscribe, () => own);
 }

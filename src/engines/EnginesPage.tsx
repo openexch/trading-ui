@@ -117,7 +117,7 @@ function hashTitle(n: EngineNode | null, now: number): string | undefined {
 function NodeRows({ row, differs, updating, phone, now }: { row: Row; differs: boolean; updating: boolean; phone: boolean; now: number }) {
   const n = row.node;
   const step = n && !isDown(n) ? stepOf(n) : null;
-  const role = updating ? { word: 'Updating', ink: 'font-semibold text-blue' } : step ? { word: STEP[step].word, ink: 'font-semibold text-caution' } : n?.role ? ROLE[n.role] : { word: NONE, ink: 'font-normal text-secondary' };
+  const role = updating ? { word: 'Updating', ink: 'font-semibold text-link' } : step ? { word: STEP[step].word, ink: 'font-semibold text-caution' } : n?.role ? ROLE[n.role] : { word: NONE, ink: 'font-normal text-secondary' };
   const name = `Node ${row.id ?? NONE}`;
   // What the node itself has applied. A follower's commit position can be the
   // one its leader announced, which moves on while the node is catching up.

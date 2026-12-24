@@ -33,6 +33,7 @@ const book = (bids: number[], asks: number[], version = 1, marketId = 1) => {
 };
 
 const form = () => screen.getByRole('region', { name: 'Place an order', hidden: true });
+const yourOrder = () => screen.getByRole('region', { name: 'Your order', hidden: true });
 const priceField = () => within(form()).getByLabelText(/^Price for 1/) as HTMLInputElement;
 const amountField = () => within(form()).getByLabelText(/^How much/) as HTMLInputElement;
 /** A price in the list. The book is drawn once per frame, so wait for it. */
@@ -179,7 +180,7 @@ describe('an order', () => {
     const buy = within(form()).getByRole('button', { name: 'Buy BTC' }) as HTMLButtonElement;
     await waitFor(() => expect(buy.disabled).toBe(false));
     fireEvent.click(buy);
-    await within(form()).findByText('Order accepted');
+    await within(yourOrder()).findByText('Order accepted');
     return stream;
   }
   const report = (stream: MockWebSocket, eventSeq: number, event: string, over: Partial<ApiOrder>) =>
@@ -195,7 +196,7 @@ describe('an order', () => {
       { marketId: '1', side: 'BUY', type: 'LIMIT', price: '99999' },
     ]);
     report(stream, 2, 'ACK_NEW', { status: 'NEW' });
-    await within(form()).findByText('Your order is waiting');
+    await within(yourOrder()).findByText('Your order is waiting');
     fireEvent.click(within(list()).getByRole('button', { name: /^Cancel: / }));
     await waitFor(() => expect(callsTo('DELETE', '/api/v2/orders/1042')).toHaveLength(1));
     // Accepted is not cancelled: the row stays and says so.
@@ -214,7 +215,7 @@ describe('an order', () => {
     const sell = within(form()).getByRole('button', { name: 'Sell BTC' }) as HTMLButtonElement;
     await waitFor(() => expect(sell.disabled).toBe(false));
     fireEvent.click(sell);
-    await within(form()).findByText('Order accepted');
+    await within(yourOrder()).findByText('Order accepted');
     const sent = () => callsTo('POST', '/api/v2/orders').map(c => c.body as Record<string, string>);
     expect(sent()[0]).toMatchObject({ side: 'SELL', type: 'MARKET', timeInForce: 'IOC' });
     // About 1,000 USD at 99,999 USD.
@@ -330,7 +331,9 @@ describe('the draft', () => {
         Object.assign(window, { innerWidth: width });
         window.dispatchEvent(new Event('resize'));
       });
-      expect(document.querySelectorAll('[aria-label="Place an order"]'), String(width)).toHaveLength(1);
+      for (const name of ['Place an order', 'Your order', 'Market', 'Chart']) {
+        expect(document.querySelectorAll(`[aria-label="${name}"]`), `${name} at ${width}`).toHaveLength(1);
+      }
     }
     expect(chart.mounts).toBe(1);
   });
