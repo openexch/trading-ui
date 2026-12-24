@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from '../auth/session';
 import type { ApiResponse } from '../hooks/useApi';
 import { mapOrder } from '../hooks/useOrders';
-import { clearSubmits, recordSubmit } from '../ledger/orderEvents';
 import type { MyOrdersProps } from '../page/ports';
 import { apiError, apiOrder, asResponse } from '../test/wire';
 import type { Reply } from '../test/wire';
@@ -21,7 +20,6 @@ let routes: { history: (url: string) => Reply; fills: () => Reply; trail: () => 
 beforeEach(() => {
   setSession({ token: 'dev:1', userId: 1, username: 'dev' });
   resetProgress();
-  clearSubmits();
   routes = { history: () => page([]), fills: () => page([]), trail: () => page([]) };
   vi.stubGlobal('fetch', vi.fn(async (url: string) =>
     asResponse(url.includes('/trail') ? routes.trail() : url.includes('/fills') ? routes.fills() : routes.history(url))));
@@ -205,14 +203,13 @@ describe("the order's path", () => {
 
   for (const size of ['base', 'phone'] as const) {
     it(`a filled order on ${size}: four stops, and its log positions behind a button`, async () => {
-      recordSubmit('1042', { sentAt: at(1) / 1000, roundTripMs: 14 });
       const done = order({ status: 'FILLED', filledQuantity: '0.5' });
       routes.history = () => page([done]);
       routes.trail = () => page([accepted, booked, filled]);
       show([], { size, openOrderId: '1042' });
       await screen.findByText('100.00 USD set aside');
       expect(stops()).toEqual(['past Order taken', 'past In the market', 'past Traded', 'past Done']);
-      expect(screen.getByText('The answer took 14 ms.')).toBeTruthy();
+      expect(screen.queryByText(/The answer took/)).toBeNull();
       expect(document.querySelector('[data-tenths]')!.getAttribute('data-tenths')).toBe('10');
       expect(screen.queryByRole('table')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Log positions' }));
@@ -288,7 +285,6 @@ describe("the order's path", () => {
   });
 
   it('a history that is behind says so beside the known steps, and is read again', async () => {
-    recordSubmit('1042', { sentAt: 1, roundTripMs: 14 });
     routes.trail = () => ({ status: 503, body: apiError('HISTORY_UNAVAILABLE', 'x'), headers: { 'Retry-After': '0' } });
     show([order()], { openOrderId: '1042' });
     expect(await screen.findByText('The history is catching up.')).toBeTruthy();

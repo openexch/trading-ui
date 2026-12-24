@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Candles and the last price, nothing else.
+ * Candles, the last price with a pulsing dot at its end, and the trades of the
+ * order the form follows, marked B or S.
  *
  * On a switch of market or interval the outgoing candles stay under a dim
  * until the new ones arrive, so the chart never goes blank and back.
  */
-import { useEffect, useRef } from 'react';
-import { CandlestickSeries, ColorType, createChart, CrosshairMode, LineStyle } from 'lightweight-charts';
-import type { CandlestickData, IChartApi, IPriceLine, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, LineStyle } from 'lightweight-charts';
+import type { CandlestickData, IChartApi, IPriceLine, ISeriesApi, ISeriesMarkersPluginApi, SeriesMarker, UTCTimestamp } from 'lightweight-charts';
+import type { OrderMarks } from '../../page/ports';
 import type { CandleData, Market } from '../../types/market';
 import { tickDecimals } from '../../utils/ticks';
 import { CHART_FONT_FAMILY, CHART_PALETTE as C } from './palette';
@@ -20,6 +22,7 @@ export interface ChartProps {
    *  chart, the same key a continuation. */
   setKey: string;
   loading: boolean;
+  marks?: OrderMarks | null;
 }
 
 const BAR_SPACING = 13;
@@ -50,11 +53,41 @@ export function toBars(candles: CandleData[]): CandlestickData<UTCTimestamp>[] {
   return [...byTime.values()].sort((a, b) => a.time - b.time);
 }
 
-export function Chart({ market, lastPrice, candles, setKey, loading }: ChartProps) {
+/** One mark a candle, clear of it and of the dot: an order can trade in a
+ *  hundred parts. A trade no candle on screen holds has no mark. */
+export function markersOf(marks: OrderMarks | null, candles: CandleData[]): SeriesMarker<UTCTimestamp>[] {
+  if (marks === null || candles.length === 0) return [];
+  const step = candles.length > 1 ? candles[candles.length - 1].time - candles[candles.length - 2].time : 60;
+  const times = new Set<number>();
+  for (const t of marks.trades) {
+    const seconds = t.at / 1000;
+    let i = candles.length - 1;
+    while (i >= 0 && candles[i].time > seconds) i--;
+    if (i < 0 || (i === candles.length - 1 && seconds >= candles[i].time + step)) continue;
+    times.add(candles[i].time);
+  }
+  return [...times].sort((a, b) => a - b).map(time => ({
+    time: toLocalChartTime(time) as UTCTimestamp,
+    position: marks.buy ? 'belowBar' : 'aboveBar',
+    shape: marks.buy ? 'arrowUp' : 'arrowDown',
+    color: C.mark,
+    size: 1.5,
+    text: marks.buy ? 'B' : 'S',
+  }));
+}
+
+const NO_MARKERS = '[]';
+
+export function Chart({ market, lastPrice, candles, setKey, loading, marks = null }: ChartProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const lineRef = useRef<IPriceLine | null>(null);
+  const markersRef = useRef<ISeriesMarkersPluginApi<UTCTimestamp> | null>(null);
+  const markedRef = useRef(NO_MARKERS);
+  const dotRef = useRef<HTMLSpanElement>(null);
+  /** What the dot stands at; the chart asks on every drawing. */
+  const dotAtRef = useRef<{ time: UTCTimestamp; price: number } | null>(null);
   /** The candles came while the page was hidden: no width to set a view on. */
   const unplacedRef = useRef(false);
   const drawnRef = useRef<{ key: string; candles: CandleData[] }>({ key: '', candles: [] });
@@ -81,7 +114,7 @@ export function Chart({ market, lastPrice, candles, setKey, loading }: ChartProp
       handleScroll: { vertTouchDrag: false },
     });
     chartRef.current = chart;
-    seriesRef.current = chart.addSeries(CandlestickSeries, {
+    const series = chart.addSeries(CandlestickSeries, {
       upColor: C.up,
       downColor: C.down,
       wickUpColor: C.up,
@@ -91,6 +124,24 @@ export function Chart({ market, lastPrice, candles, setKey, loading }: ChartProp
       lastValueVisible: false,
       priceLineVisible: false,
     });
+    seriesRef.current = series;
+    markersRef.current = createSeriesMarkers(series, []) as unknown as ISeriesMarkersPluginApi<UTCTimestamp>;
+    markedRef.current = NO_MARKERS;
+    // The dot is an element over the canvas, so its pulse costs no drawing. It
+    // is put in place whenever the chart itself draws: a new price, a scroll,
+    // a zoom.
+    const placeDot = () => {
+      const dot = dotRef.current;
+      if (!dot) return;
+      const at = dotAtRef.current;
+      const x = at && chart.timeScale().timeToCoordinate(at.time);
+      const y = at && series.priceToCoordinate(at.price);
+      const seen = x !== null && y !== null && x >= 0 && x <= chart.timeScale().width();
+      dot.style.visibility = seen ? 'visible' : 'hidden';
+      if (seen) dot.style.transform = `translate(${x}px, ${y}px)`;
+    };
+    const view = { renderer: () => ({ draw: placeDot }) };
+    series.attachPrimitive({ paneViews: () => [view] });
     // Without a width the library makes the candles as thin as it can and
     // shifts the last ones out of sight, so the first width sets the view anew.
     chart.timeScale().subscribeSizeChange(width => {
@@ -104,6 +155,7 @@ export function Chart({ market, lastPrice, candles, setKey, loading }: ChartProp
       chartRef.current = null;
       seriesRef.current = null;
       lineRef.current = null;
+      markersRef.current = null;
       drawnRef.current = { key: '', candles: [] };
     };
   }, []);
@@ -152,6 +204,12 @@ export function Chart({ market, lastPrice, candles, setKey, loading }: ChartProp
   // While another market's candles are still on screen its price line stays
   // with them.
   const linePrice = loading ? undefined : lastPrice ?? shownPrice;
+  const lastTime = candles[candles.length - 1]?.time;
+  // Before the line below moves: its change is what makes the chart draw.
+  useLayoutEffect(() => {
+    dotAtRef.current = linePrice == null || lastTime === undefined ? null
+      : { time: toLocalChartTime(lastTime) as UTCTimestamp, price: linePrice };
+  }, [linePrice, lastTime]);
   useEffect(() => {
     const series = seriesRef.current;
     if (!series || linePrice === undefined) return;
@@ -167,9 +225,24 @@ export function Chart({ market, lastPrice, candles, setKey, loading }: ChartProp
     }
   }, [linePrice]);
 
+  // The live candle is a new list many times a second; the marks stay.
+  useEffect(() => {
+    const next = markersOf(loading ? null : marks, candles);
+    const text = JSON.stringify(next);
+    if (text === markedRef.current) return;
+    markedRef.current = text;
+    markersRef.current?.setMarkers(next);
+  }, [marks, candles, loading]);
+
   return (
     <div className="relative min-h-0 flex-1">
       <div ref={boxRef} role="img" aria-label={`${market.name} price chart`} className="absolute inset-0" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[2] overflow-hidden">
+        <span ref={dotRef} data-last-dot className="invisible absolute top-0 left-0 size-0">
+          <span className="absolute -top-1 -left-1 size-2 animate-pulse-dot rounded-full bg-link opacity-0" />
+          <span className="absolute -top-1 -left-1 size-2 rounded-full bg-link" />
+        </span>
+      </div>
       {(loading || candles.length === 0) && (
         <div className="pointer-events-none absolute inset-0 z-[2] grid place-items-center bg-surface/60 text-[14px] text-secondary">
           {loading ? 'Loading' : 'No price history yet'}

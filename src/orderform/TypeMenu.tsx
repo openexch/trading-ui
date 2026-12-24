@@ -43,7 +43,7 @@ export function TypeMenu({ id, triggerRef, current, onPick, onClose, className }
       role="menu"
       aria-label="More order types"
       onKeyDown={onKeyDown}
-      className={`absolute z-10 overflow-hidden rounded-lg border border-edge bg-surface shadow-[0_8px_24px_rgba(22,32,42,.12)] ${className}`}
+      className={`absolute z-10 overflow-hidden rounded-lg border border-edge bg-surface shadow-pop ${className}`}
     >
       {MORE_KINDS.map(({ kind, name, help }) => (
         <button

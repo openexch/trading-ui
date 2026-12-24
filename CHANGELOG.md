@@ -9,6 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Changed
+- The page is dark and moves with the market: the last price is large and its
+  digits roll, a price lights up when a trade hits it, new trades slide in with
+  a bar for their size, and the chart has a pulsing dot at the last price and
+  marks the trades of your order.
+- What became of an order has a panel of its own under the form, "Your order",
+  with its way through the exchange as a few stops and its log positions. When
+  its trades are known a light replays that way across the page. The page no
+  longer says how long an answer took.
 - A new trade page built around the order form: it is always on screen, says in
   a sentence what an order will do and then what became of it. Prices, recent
   trades, the chart, orders and balances stand around it in four layouts, from

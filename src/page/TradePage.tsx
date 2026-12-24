@@ -5,8 +5,11 @@
  *
  *   phone  one box at a time, tabs at the bottom; the form is the first
  *   base   chart over my orders | prices or trades | the form
- *   wide   the same, my balance has its own box under the form
+ *   wide   the same, the market is the head of the chart's box
  *   huge   recent trades have their own column
+ *
+ * Under the form stands what became of the order; in a high window of the two
+ * larger sizes my balance has a box under that.
  *
  * The form is one element in one place of the tree for all of them, so what
  * somebody typed survives a tab, a rotated phone and a resized window.
@@ -17,13 +20,14 @@ import { EV, track, updateContext } from '../analytics';
 import { useAdmission } from '../hooks/useAdmission';
 import { MyBalance } from '../orders/MyBalance';
 import { MyOrders } from '../orders/MyOrders';
+import { useOwnTrades } from '../orders/progress';
 import { OrderForm } from '../orderform/OrderForm';
 import type { Market } from '../types/market';
 import { ChartCard } from './ChartCard';
 import { amountDecimals } from './format';
-import { columnHeight, FORM_HEIGHT, levelRows, tradeRows } from './layout';
+import { columnHeight, formColumn, levelRows, tradeRows } from './layout';
 import { MarketRow } from './MarketRow';
-import type { OrderBlock } from './ports';
+import type { OrderBlock, OrderMarks } from './ports';
 import { PriceList } from './PriceList';
 import { RecentTrades } from './RecentTrades';
 import { useMarketFeed } from './useMarketFeed';
@@ -55,7 +59,9 @@ const ORDERS_TABLE_MIN = 1500;
 const THREE_COLUMNS_MIN = 1024;
 const ORDERS_HEIGHT = { base: 232, wide: 280, huge: 384 } as const;
 const LIST_WIDTH = { base: 300, wide: 320, huge: 340 } as const;
-const FORM_WIDTH = { base: 340, wide: 340, huge: 380 } as const;
+const FORM_WIDTH = { base: 340, wide: 380, huge: 420 } as const;
+/** The phone's margins beside the order's panel. */
+const PHONE_MARGINS = 32;
 const NARROW_LIST_WIDTH = 240;
 /** Top bar, market block, tabs and the chart's own margins on the phone. */
 const PHONE_AROUND_CHART = 284;
@@ -76,6 +82,9 @@ export function TradePage({ window: win, markets, signedIn, orderFeed, tab, onTa
   const [picked, setPicked] = useState<{ price: number; nonce: number } | null>(null);
   const [listTab, setListTab] = useState<'prices' | 'trades'>('prices');
   const [ownTab, setOwnTab] = useState<'orders' | 'balance'>('orders');
+
+  const own = useOwnTrades();
+  const [marks, setMarks] = useState<OrderMarks | null>(null);
 
   const block = useMemo<OrderBlock | null>(
     () => feed.block ?? (cause !== null ? { kind: 'halted', cause, brief } : null), [feed.block, cause, brief]);
@@ -114,40 +123,47 @@ export function TradePage({ window: win, markets, signedIn, orderFeed, tab, onTa
     : stacked ? undefined
     : size === 'base' && width < 1200 ? NARROW_LIST_WIDTH : LIST_WIDTH[size];
   const formWidth = phone ? undefined : FORM_WIDTH[size];
-  /** The balance has a box of its own under the form. */
-  const balanceBox = size === 'wide' || size === 'huge';
+  const { full, panel, balance: balanceBox } = formColumn(size, columns);
+  const panelWidth = formWidth ?? width - PHONE_MARGINS;
+  const panelBox = useMemo(() => ({ full, width: panelWidth, height: panel }), [full, panelWidth, panel]);
+  /** The market is the head of the chart's box. */
+  const headed = size === 'wide' || size === 'huge';
   const show = (t: PhoneTab) => !phone || tab === t;
-  const card = phone ? 'bg-surface' : CARD;
 
   const prices = (
     <PriceList
       market={market}
       orderBook={feed.orderBook}
+      trades={feed.trades}
       lastPrice={lastPrice}
       rows={levelRows(size, columns)}
       amountDecimals={decimals}
       onPick={pick}
     />
   );
-  const trades = <RecentTrades market={market} trades={feed.trades} rows={tradeRows(size, columns)} amountDecimals={decimals} />;
+  const trades = <RecentTrades market={market} trades={feed.trades} rows={tradeRows(size, columns)} amountDecimals={decimals} own={own} />;
+
+  const marketRow = (
+    <MarketRow
+      size={size}
+      market={market}
+      markets={markets}
+      stats={feed.stats}
+      tickers={feed.tickers}
+      block={block}
+      notice={orderFeed.notice}
+      onCloseNotice={orderFeed.closeNotice}
+      onSelect={selectMarket}
+    />
+  );
 
   return (
     <>
       <h1 className="sr-only">Trade {market.symbol}</h1>
-      <MarketRow
-        size={size}
-        market={market}
-        markets={markets}
-        stats={feed.stats}
-        tickers={feed.tickers}
-        block={block}
-        notice={orderFeed.notice}
-        onCloseNotice={orderFeed.closeNotice}
-        onSelect={selectMarket}
-      />
+      {!headed && marketRow}
       <div
         className={phone ? 'min-h-0 flex-1 overflow-y-auto bg-surface'
-          : `grid items-start gap-4 px-4 ${size === 'base' ? 'pb-8' : 'pb-4'}`}
+          : `grid items-start gap-4 px-4 ${headed ? 'py-4' : 'pb-8'}`}
         style={phone ? undefined : {
           gridTemplateColumns: stacked ? `minmax(0,1fr) ${formWidth}px`
             : size === 'huge' ? `minmax(0,1fr) ${listWidth}px 300px ${formWidth}px`
@@ -162,10 +178,11 @@ export function TradePage({ window: win, markets, signedIn, orderFeed, tab, onTa
           <section
             aria-label="Chart"
             hidden={!show('chart')}
-            className={phone ? 'px-4 py-1' : `min-h-0 flex-1 px-4 ${CARD}`}
+            className={phone ? 'flex flex-col px-4 py-1' : `flex min-h-0 flex-1 flex-col px-4 ${CARD}`}
             style={phone ? { height: Math.max(320, height - PHONE_AROUND_CHART) } : undefined}
           >
-            <ChartCard market={market} lastPrice={lastPrice} {...feed.chart} />
+            {headed && marketRow}
+            <ChartCard market={market} lastPrice={lastPrice} {...feed.chart} marks={marks?.marketId === market.id ? marks : null} />
           </section>
           <section
             aria-label={balanceBox ? 'My orders' : 'My orders and balance'}
@@ -218,22 +235,20 @@ export function TradePage({ window: win, markets, signedIn, orderFeed, tab, onTa
         )}
 
         <div hidden={!show('trade')} className={phone ? '' : 'flex min-w-0 flex-col gap-4'} style={phone ? undefined : { height: columns }}>
-          <div className={`flex-none ${card}`} style={phone ? undefined : { height: FORM_HEIGHT }}>
-            <div className={phone ? '' : '-m-px'}>
-              <OrderForm
-                market={market}
-                orderBook={feed.orderBook}
-                lastPrice={lastPrice}
-                size={size}
-                signedIn={signedIn}
-                block={block}
-                pickedPrice={picked}
-                onNeedAccount={onNeedAccount}
-                onSubmit={orderFeed.submit}
-                useProgress={orderFeed.useProgress}
-              />
-            </div>
-          </div>
+          <OrderForm
+            market={market}
+            orderBook={feed.orderBook}
+            lastPrice={lastPrice}
+            size={size}
+            panel={panelBox}
+            signedIn={signedIn}
+            block={block}
+            pickedPrice={picked}
+            onNeedAccount={onNeedAccount}
+            onSubmit={orderFeed.submit}
+            useProgress={orderFeed.useProgress}
+            onMarks={setMarks}
+          />
           {balanceBox && (
             <section aria-label="My balance" className={`min-h-0 flex-1 px-3 ${CARD}`}>
               <h2 className="h-11 px-2 text-[14px] leading-11 font-semibold">My balance</h2>

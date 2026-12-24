@@ -59,13 +59,13 @@ export function RateChart({ title, points, now, height, format }: {
         >
           <span aria-hidden="true" className="absolute inset-x-0 top-0 border-t border-rule" />
           <span aria-hidden="true" className="absolute inset-x-0 top-1/2 border-t border-rule" />
-          <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible text-blue">
+          <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible text-link">
             <path d={line} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
           </svg>
           {at && (
             <>
               <span aria-hidden="true" className="absolute inset-y-0 border-l border-edge" style={{ left: `${x(at.t)}%` }} />
-              <span aria-hidden="true" className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-blue" style={{ left: `${x(at.t)}%`, top: `${y(at.rate)}%` }} />
+              <span aria-hidden="true" className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-link" style={{ left: `${x(at.t)}%`, top: `${y(at.rate)}%` }} />
             </>
           )}
           {known.length === 0 && (

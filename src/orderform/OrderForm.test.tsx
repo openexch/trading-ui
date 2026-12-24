@@ -47,7 +47,7 @@ function setup(over: Partial<OrderFormProps> = {}) {
   const onSubmit = vi.fn<(o: NewOrder) => Promise<ApiResponse>>(async () => DONE);
   const onNeedAccount = vi.fn();
   let props: OrderFormProps = {
-    market: BTC, orderBook: BOOK, lastPrice: 45254, size: 'base', signedIn: true, block: null, pickedPrice: null,
+    market: BTC, orderBook: BOOK, lastPrice: 45254, size: 'base', panel: { full: false, width: 340, height: 112 }, signedIn: true, block: null, pickedPrice: null,
     onNeedAccount, onSubmit, useProgress, ...over,
   };
   const view = render(<OrderForm {...props} />);

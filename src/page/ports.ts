@@ -53,11 +53,29 @@ export interface OrderProgress {
   averagePrice: string | null;
 }
 
+/** The place of "Your order". */
+export interface PanelBox {
+  /** The large one, with every stop's label and the log positions. */
+  full: boolean;
+  width: number;
+  height: number;
+}
+
+/** The trades of the order the form follows, for the chart. */
+export interface OrderMarks {
+  marketId: number;
+  buy: boolean;
+  /** `at`: the core's time of the trade, epoch ms. */
+  trades: { at: number; price: number }[];
+}
+
 export interface OrderFormProps {
   market: Market;
   orderBook: OrderBook;
   lastPrice: number | null;
   size: PageSize;
+  /** Where the order's panel goes, under the form. */
+  panel: PanelBox;
   signedIn: boolean;
   block: OrderBlock | null;
   /** A price picked in the price list. A new `nonce` is a new pick. It goes
@@ -69,6 +87,7 @@ export interface OrderFormProps {
   onSubmit: (order: NewOrder, signal?: AbortSignal) => Promise<ApiResponse>;
   /** The progress of a sent order (a hook; null: nothing known yet). */
   useProgress: (find: { orderId: string } | { clientOrderId: string } | null) => OrderProgress | null;
+  onMarks?: (marks: OrderMarks | null) => void;
 }
 
 export interface MyOrdersProps {

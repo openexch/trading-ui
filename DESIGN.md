@@ -24,8 +24,11 @@ somebody could wonder.
 
 - Plain English, short sentences. "People selling" and "People buying", not
   asks and bids. "Now" and "At my price", not market and limit.
-- The form says in one sentence what the order will do before it is sent, and
-  in one box what became of it after.
+- The form says in one sentence what the order will do before it is sent. The
+  panel under it, "Your order", says what became of it after.
+- No durations. The page shows what happened to an order and where, not how long
+  it took. Clock times and log positions are in the order's log table under My
+  orders.
 - Say only what is known. An accepted order is "accepted", not "done". An
   accepted cancel is "cancelling" until the order's own final report. When an
   answer is lost, the order may exist, and the page says that.
@@ -40,8 +43,8 @@ One tree of elements in four arrangements. The widths are in
 | Size | From | Arrangement |
 |---|---|---|
 | phone | up to 768 px | one part at a time, tabs at the bottom, the form first |
-| base | 769 px | chart over my orders, then prices or recent trades, then the form |
-| wide | 1840 px | the same, and my balance gets a box under the form |
+| base | 769 px | chart over my orders, then prices or recent trades, then the form over the order |
+| wide | 1840 px | the same, and the market is the head of the chart's box |
 | huge | 2400 px | recent trades get a column of their own |
 
 - Text is 14 px, 13 px for what stands beside it; 16 px is for a typed number
@@ -49,9 +52,15 @@ One tree of elements in four arrangements. The widths are in
   button are semibold.
 - A log position counts up to its new value and never past it. A node's row
   shows the position that node has applied, never the one its leader announced.
-- **The form never changes size.** It needs 648 px. The chart and the lists
-  take what a higher window has to give. A lower window scrolls; nothing
-  covers anything.
+- **The form never changes size.** It needs 520 px (536 on the phone, where its
+  buttons are higher). Under it, 16 px apart, stands "Your order": 112 px high
+  while the column is lower than 836 px, and from there on at least 290 px. The
+  column is never lower than 648 px. The chart and the lists take what a higher
+  window has to give. A lower window scrolls; nothing covers anything.
+- My balance has a box under the order on the two larger sizes, when at least
+  200 px are left for it. Otherwise it is the tab beside My orders.
+- The last price is the largest thing on the page: 56, 40, 28 and 24 px from
+  huge to phone. Its digits roll, each in a place of its own width.
 - Under 1200 px the price list gets narrower, and under 1024 px it moves below
   the chart and the form. Where the orders table has no room for its columns
   it uses the two-line rows of the phone.
@@ -70,6 +79,30 @@ still there when they come back, also after opening an account from the form.
 
 A click on a price writes it into the form. It never sends an order. Only the
 Buy and Sell button does that, once per press.
+
+## Your order
+
+- The large line says what the order did, or that it waits and for which price.
+  The words come from `src/trading/result.ts`, and the panel is the form's only
+  live region. What the reader can do about an order without an answer is a
+  button in the same place.
+- The stops are those of `src/orders/life.ts`, the same as under My orders, with
+  their labels only. At the foot of the large panel stand the newest log
+  position of the core and the newest entry of the matching engine's journal.
+  The small panel names only the stop the order is at.
+
+## Motion
+
+- Motion shows something that happened: a digit of the price, the depth of the
+  book, a trade that hit a price, a new trade in the list, a stop reached.
+  Nothing lights up for a first book or tape, or for one after a reconnect.
+- When the trades of an order are known, a light goes from the button to the
+  price, to the trade and to the balance. It is a replay of about two seconds,
+  and the panel says that it is slower than it happened. A place that is not in
+  sight is left out. No word, number or button waits for it.
+- Only transform and opacity move. A new animation takes the place of the one
+  that runs on the same element, so a burst never queues them.
+- With less motion asked for nothing moves, and on the phone there is no light.
 
 ## When something is wrong
 
@@ -105,13 +138,16 @@ Buy and Sell button does that, once per press.
 
 ## Colour, type and shape
 
-One light theme. The tokens are in the `@theme` block of `src/index.css`, and
+One dark theme. The tokens are in the `@theme` block of `src/index.css`, and
 components use nothing else: no colour values in a component.
 
-- Blue is for what can be pressed or is selected. Green and red are for buying
-  and selling, and red also for what failed. Yellow marks a state that closes
-  the form.
-- Colour is never the only sign: there is always a word with it.
+- Blue is for what can be pressed or is selected: `blue` as a ground under white
+  text, `link` where the blue itself is read or has to be seen. Green and red are
+  for buying and selling, and red also for what failed. Yellow marks a state
+  that closes the form.
+- Colour is never the only sign: there is always a word with it. The reader's
+  own trades in the list say "You"; only a trade id both feeds carry makes one
+  theirs.
 - The chart draws on a canvas and cannot read the tokens, so
   `src/components/Chart/palette.ts` repeats them. A test compares the two.
 - IBM Plex Sans in 400, 500 and 600, served with the page.

@@ -1,41 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Two small session records an order's path reads.
- *
- * - Own submit times: the "Sent" step has no log position and no server
- *   time. It is the browser's clock when the POST went out and how long the
- *   answer took, kept per orderId for the orders sent in this visit.
- * - Order events: the user stream's `order` frames, by orderId, so an open
- *   path reads its order again when the order changes.
+ * Order events: the user stream's `order` frames, by orderId, so an open path
+ * reads its order again when the order changes.
  */
-
-export interface SubmitTime {
-  /** Browser clock (ms) when the POST went out. */
-  sentAt: number;
-  /** POST round trip, browser clock (ms). */
-  roundTripMs: number;
-}
-
-const MAX_SUBMITS = 500;
-const submits = new Map<string, SubmitTime>();
-
-export function recordSubmit(orderId: string, t: SubmitTime): void {
-  submits.delete(orderId);
-  submits.set(orderId, t);
-  while (submits.size > MAX_SUBMITS) {
-    const oldest = submits.keys().next().value as string;
-    submits.delete(oldest);
-  }
-}
-
-export function submitTimeOf(orderId: string): SubmitTime | null {
-  return submits.get(orderId) ?? null;
-}
-
-/** Tests only. */
-export function clearSubmits(): void {
-  submits.clear();
-}
 
 type Listener = (orderId: string) => void;
 const listeners = new Set<Listener>();

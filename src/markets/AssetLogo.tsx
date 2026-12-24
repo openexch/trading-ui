@@ -8,7 +8,7 @@ const SIGNS: Readonly<Record<string, string>> = { USD: '$', EUR: '€', GBP: '£
 
 export function AssetLogo({ code, size = 18 }: { code: string; size?: number }) {
   if (LOGOS.has(code)) {
-    return <img src={`/currencies/${code.toLowerCase()}.svg`} width={size} height={size} alt="" className="flex-none rounded-full" />;
+    return <img src={`/currencies/${code.toLowerCase()}.svg`} width={size} height={size} alt="" className="flex-none rounded-full ring-1 ring-edge" />;
   }
   return (
     <span
