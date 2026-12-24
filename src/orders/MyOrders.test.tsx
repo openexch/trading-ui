@@ -201,37 +201,39 @@ describe("the order's path", () => {
   const accepted = { eventSeq: 1, event: 'ACCEPTED', status: 'PENDING_NEW', coreLogPosition: 5000, holdRemaining: '100', at: at(1) };
   const booked = { eventSeq: 2, event: 'ACK_NEW', status: 'NEW', coreLogPosition: 5010, me: me(1284402, at(9)), at: at(1) + 1000 };
   const filled = { eventSeq: 3, event: 'FILL', status: 'FILLED', coreLogPosition: 5020, me: me(1284403, at(9) + 200), at: at(1) + 3000, lastQty: '0.5', lastPrice: '99000', liquidity: 'TAKER' };
-  const steps = () => [...document.querySelectorAll('[data-step]')].map(e => e.querySelector('b')!.textContent);
-  const text = (kind: string) => document.querySelector(`[data-step="${kind}"]`)!.textContent;
+  const stops = () => [...document.querySelectorAll('[data-stop]')].map(e => `${e.getAttribute('data-state')} ${e.querySelector('b')!.textContent}`);
 
   for (const size of ['base', 'phone'] as const) {
-    it(`a filled order on ${size}: six steps, differences on one clock only`, async () => {
+    it(`a filled order on ${size}: four stops, and its log positions behind a button`, async () => {
       recordSubmit('1042', { sentAt: at(1) / 1000, roundTripMs: 14 });
       const done = order({ status: 'FILLED', filledQuantity: '0.5' });
       routes.history = () => page([done]);
       routes.trail = () => page([accepted, booked, filled]);
       show([], { size, openOrderId: '1042' });
-      await waitFor(() => expect(steps()).toEqual(['Sent', 'Core accepted', 'Core forwarded', 'Engine booked', 'Engine matched', 'Core settled']));
-      expect(text('sent')).toMatch(/no log position.*|answer in 14 ms/);
-      expect(text('accepted')).toContain('hold 100.00 USD');
-      expect(text('accepted')).toContain('core log 5,000');
-      // The first step on the engine's clock has nothing to be compared with.
-      expect(text('booked')).not.toMatch(/ms|\+/);
-      expect(text('booked')).toContain('journal 1,284,402');
-      expect(text('booked')).toContain('egress 1,284,502');
-      expect(text('matched')).toContain('0.50, taker');
-      expect(text('settled')).toContain('+3 ms');
+      await screen.findByText('100.00 USD set aside');
+      expect(stops()).toEqual(['past Order taken', 'past In the market', 'past Traded', 'past Done']);
+      expect(screen.getByText('The answer took 14 ms.')).toBeTruthy();
+      expect(document.querySelector('[data-tenths]')!.getAttribute('data-tenths')).toBe('10');
+      expect(screen.queryByRole('table')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Log positions' }));
+      const lines = within(screen.getByRole('table')).getAllByRole('row').slice(1).map(r => [...r.children].map(c => c.textContent));
+      expect(lines.map(l => l[0])).toEqual(['Order taken', 'In the market', 'Trade 1']);
+      expect(lines[0].slice(5)).toEqual(['5,000', '–']);
+      expect(lines[2].slice(1, 3)).toEqual(['0.5', '99,000.00']);
+      expect(lines[2].slice(5)).toEqual(['5,020', '1,284,403']);
+      fireEvent.click(screen.getByRole('button', { name: 'Hide log positions' }));
+      expect(screen.queryByRole('table')).toBeNull();
     });
   }
 
-  it('a waiting order ends at the book; a new openOrderId opens its row, one at a time', async () => {
+  it('a waiting order is in the market; a new openOrderId opens its row, one at a time', async () => {
     routes.trail = () => page([accepted, booked]);
     const orders = [order(), order({ orderId: '7', createdAt: at(5) })];
     const { again } = show(orders);
     await settle();
-    expect(steps()).toEqual([]);
+    expect(stops()).toEqual([]);
     again({ openOrderId: '1042' });
-    await waitFor(() => expect(steps()).toEqual(['Sent', 'Core accepted', 'Core forwarded', 'Engine booked']));
+    await waitFor(() => expect(stops()).toEqual(['past Order taken', 'now In the market', 'ahead No trades yet', 'ahead Not done yet']));
     fireEvent.click(rows()[0]);
     expect(rows().map(r => r.getAttribute('aria-expanded'))).toEqual(['true', 'false']);
     await settle();
@@ -241,13 +243,13 @@ describe("the order's path", () => {
     routes.history = () => page([order({ status: 'REJECTED', reason: 'PRICE_OFF_TICK' })]);
     routes.trail = () => page([accepted, { eventSeq: 2, event: 'REJECTED', status: 'REJECTED', coreLogPosition: 5011 }]);
     show([], { openOrderId: '1042' });
-    await waitFor(() => expect(steps().slice(-1)[0]).toBe('Refused'));
-    expect(within(screen.getByRole('region')).getByText(/^Refused: .+\.$/)).toBeTruthy();
+    await waitFor(() => expect(stops().slice(-1)[0]).toBe('bad Refused'));
+    expect(screen.getByText(/^Refused: ./)).toBeTruthy();
     cleanup();
     routes.history = () => page([order({ status: 'CANCELLED' })]);
     routes.trail = () => page([accepted, booked, { eventSeq: 3, event: 'CANCELLED', status: 'CANCELLED', coreLogPosition: 5012 }]);
     show([], { openOrderId: '1042' });
-    await waitFor(() => expect(steps().slice(-1)[0]).toBe('Cancelled'));
+    await waitFor(() => expect(stops().slice(-1)[0]).toBe('over Cancelled'));
   });
 
   it('a history that is behind says so beside the known steps, and is read again', async () => {
@@ -255,9 +257,9 @@ describe("the order's path", () => {
     routes.trail = () => ({ status: 503, body: apiError('HISTORY_UNAVAILABLE', 'x'), headers: { 'Retry-After': '0' } });
     show([order()], { openOrderId: '1042' });
     expect(await screen.findByText('The history is catching up.')).toBeTruthy();
-    expect(steps()).toEqual(['Sent']);
+    expect(stops()).toHaveLength(4);
     routes.trail = () => page([accepted, booked]);
-    await waitFor(() => expect(steps()).toHaveLength(4));
-    expect(screen.queryByText('The history is catching up.')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('The history is catching up.')).toBeNull());
+    expect(screen.getByText('100.00 USD set aside')).toBeTruthy();
   });
 });

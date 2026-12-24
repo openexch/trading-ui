@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /** An order in plain words: what it does, where it stands, its numbers. */
 import { reasonWords } from '../words/refusals';
-import type { OrderStatus } from '../types/market';
+import { gridOf } from '../trading/units';
+import type { Market, OrderStatus } from '../types/market';
 
 export const DASH = '–';
 
@@ -81,12 +82,8 @@ export function timeWithMs(ms: number | null): string {
   return `${timeOfDay(ms)}.${String(new Date(ms).getMilliseconds()).padStart(3, '0')}`;
 }
 
-/** "+0.2 ms", "+14 ms", "+1.25 s", "+2 min". */
-export function deltaText(ms: number): string {
-  const sign = ms < 0 ? '−' : '+';
-  const a = Math.abs(ms);
-  if (a < 9.95) return `${sign}${Number(a.toFixed(1))} ms`;
-  if (a < 999.5) return `${sign}${Math.round(a)} ms`;
-  if (a < 60_000) return `${sign}${(a / 1000).toFixed(2)} s`;
-  return `${sign}${Math.round(a / 60_000)} min`;
+export function priceText(value: number | null, market: Market | undefined): string {
+  if (value === null) return DASH;
+  const decimals = market ? gridOf(market).priceDecimals : 2;
+  return value.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
