@@ -226,6 +226,24 @@ describe("the order's path", () => {
     });
   }
 
+  it('a row closes with its log positions open, in a browser whose scrollIntoView answers with a promise', async () => {
+    const scroll = vi.fn(() => Promise.resolve());
+    const before = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scroll });
+    try {
+      show([order()], { openOrderId: '1042' });
+      await settle();
+      fireEvent.click(screen.getByRole('button', { name: 'Log positions' }));
+      expect(scroll).toHaveBeenCalled();
+      fireEvent.click(rows()[0]);
+      expect(screen.queryByRole('table')).toBeNull();
+      expect(rows()).toHaveLength(1);
+    } finally {
+      if (before) Object.defineProperty(Element.prototype, 'scrollIntoView', before);
+      else delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
   it('only an order at work moves', async () => {
     const moving = () => document.querySelectorAll('[data-moving="true"]').length;
     const { again } = show([order()], { openOrderId: '1042' });

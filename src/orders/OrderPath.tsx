@@ -171,11 +171,15 @@ function Records({ records, amountUnit, priceUnit, price }: {
   price: (text: string | null) => string;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => box.current?.scrollIntoView?.({ block: 'nearest' }), []);
+  useEffect(() => {
+    // Not returned: some browsers answer with a promise, and React would take
+    // it for the clean-up and call it.
+    box.current?.scrollIntoView?.({ block: 'nearest' });
+  }, []);
   const heads = ['Step', `Amount${amountUnit}`, `Price${priceUnit}`, 'Matching engine time', 'Core time', 'Core log position', 'Matching engine journal'];
   return (
     // The table scrolls, so the keyboard has to reach it.
-    <div ref={box} role="region" aria-label="Log positions of this order" tabIndex={0} className="mt-2 h-[148px] overflow-auto rounded-md border border-rule">
+    <div ref={box} role="region" aria-label="Log positions of this order" tabIndex={0} className="mt-2 h-[136px] overflow-auto rounded-md border border-rule">
       <table className="w-full min-w-[820px] border-separate border-spacing-0 text-left text-[13px] leading-6 whitespace-nowrap tabular-nums">
         <thead>
           <tr>{heads.map(h => <th key={h} scope="col" className="sticky top-0 bg-tint px-3 font-medium text-heading">{h}</th>)}</tr>
