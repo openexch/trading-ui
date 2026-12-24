@@ -61,9 +61,20 @@ function useLayout(box: RefObject<HTMLElement | null>, size: PageSize): Layout {
   return layout;
 }
 
-function Dot({ stop }: { stop: Stop }) {
+/** A fast order passes several stops in one frame: each stop then lights up
+ *  a little after the one before it. */
+const STAGGER_MS = 120;
+const TENTH_MS = 30;
+const after = (ms: number) => ({ transitionDelay: `${ms}ms` });
+
+/** The order is on its way from stop `i` to the next one. */
+const onWay = (stops: Stop[], i: number) =>
+  stops[stops.length - 1].state === 'ahead' && stops[i].state !== 'ahead' && stops[i + 1]?.state === 'ahead';
+
+function Dot({ stop, at }: { stop: Stop; at: number }) {
   return (
-    <span className={`grid size-7 flex-none place-items-center rounded-full border ${DOT[stop.state]}`}>
+    <span className={`relative grid size-7 flex-none place-items-center rounded-full border transition-colors duration-300 ${DOT[stop.state]}`} style={after(at * STAGGER_MS)}>
+      {stop.state === 'now' && <span aria-hidden="true" className="absolute -inset-px animate-ring rounded-full border-2 border-blue opacity-0" />}
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
         {stop.state === 'over' || stop.state === 'bad' ? CROSS : ICON[stop.kind]}
       </svg>
@@ -71,10 +82,33 @@ function Dot({ stop }: { stop: Stop }) {
   );
 }
 
-function Bar({ tenths }: { tenths: number }) {
+function Line({ stops, at, down = false }: { stops: Stop[]; at: number; down?: boolean }) {
+  const passed = stops[at + 1].state !== 'ahead';
+  const moving = onWay(stops, at);
+  return (
+    <span data-moving={moving} className={`overflow-hidden bg-rule ${down ? 'absolute top-8 bottom-1 left-[13px] w-0.5' : 'relative h-0.5 flex-1'}`}>
+      <span
+        className={`absolute inset-0 bg-buy transition-transform duration-300 ${down ? 'origin-top' : 'origin-left'} ${passed ? '' : down ? 'scale-y-0' : 'scale-x-0'}`}
+        style={after(at * STAGGER_MS)}
+      />
+      {/* Off the line until it moves, so without motion there is none. */}
+      {moving && <span className={`absolute rounded-full bg-blue ${down ? 'inset-x-0 top-0 h-1/3 -translate-y-full animate-flow-y' : 'inset-y-0 left-0 w-1/3 -translate-x-full animate-flow-x'}`} />}
+    </span>
+  );
+}
+
+function Bar({ tenths, at, moving }: { tenths: number; at: number; moving: boolean }) {
   return (
     <span aria-hidden="true" data-tenths={tenths} className="flex min-w-0 flex-1 gap-[3px]">
-      {Array.from({ length: 10 }, (_, i) => <i key={i} className={`h-2 flex-1 rounded-[2px] ${i < tenths ? 'bg-buy' : 'bg-rule'}`} />)}
+      {Array.from({ length: 10 }, (_, i) => (
+        <i key={i} className="relative h-2 flex-1 overflow-hidden rounded-[2px] bg-rule">
+          <span
+            className={`absolute inset-0 origin-left bg-buy transition-transform duration-200 ${i < tenths ? '' : 'scale-x-0'}`}
+            style={after(at * STAGGER_MS + i * TENTH_MS)}
+          />
+          {moving && i === tenths && <span className="absolute inset-0 animate-next bg-buy opacity-0" />}
+        </i>
+      ))}
     </span>
   );
 }
@@ -91,10 +125,10 @@ function Across({ stops, roomy }: { stops: Stop[]; roomy: boolean }) {
       {stops.map((s, i) => (
         <li key={s.kind} data-stop={s.kind} data-state={s.state} className={`min-w-0 ${s.kind === 'price' ? 'flex-[1.4]' : 'flex-1'}`}>
           <span className="flex h-7 items-center gap-2 pr-2">
-            <Dot stop={s} />
-            {s.tenths !== undefined ? <Bar tenths={s.tenths} /> : i < stops.length - 1 && (
-              <span className={`h-0.5 flex-1 ${stops[i + 1].state === 'ahead' ? 'bg-rule' : 'bg-buy'}`} />
-            )}
+            <Dot stop={s} at={i} />
+            {s.tenths !== undefined
+              ? <Bar tenths={s.tenths} at={i} moving={s.state === 'now'} />
+              : i < stops.length - 1 && <Line stops={stops} at={i} />}
           </span>
           <span className="mt-1 block pr-2">
             <Label stop={s} />
@@ -113,16 +147,14 @@ function Down({ stops }: { stops: Stop[] }) {
     <ol className="m-0 list-none p-0">
       {stops.map((s, i) => (
         <li key={s.kind} data-stop={s.kind} data-state={s.state} className="relative flex min-h-[84px] gap-3 pb-2">
-          {i < stops.length - 1 && (
-            <span className={`absolute top-8 bottom-1 left-[13px] w-0.5 ${stops[i + 1].state === 'ahead' ? 'bg-rule' : 'bg-buy'}`} />
-          )}
-          <Dot stop={s} />
+          {i < stops.length - 1 && <Line stops={stops} at={i} down />}
+          <Dot stop={s} at={i} />
           <span className="min-w-0 flex-1 pt-1">
             <Label stop={s} />
             <span className="block text-[13px] leading-[18px] text-secondary" data-ph-mask>
               {s.lines.map(l => <span key={l} className="block">{l}</span>)}
             </span>
-            {s.tenths !== undefined && <span className="flex h-4 items-center"><Bar tenths={s.tenths} /></span>}
+            {s.tenths !== undefined && <span className="flex h-4 items-center"><Bar tenths={s.tenths} at={i} moving={s.state === 'now'} /></span>}
           </span>
         </li>
       ))}

@@ -226,6 +226,23 @@ describe("the order's path", () => {
     });
   }
 
+  it('only an order at work moves', async () => {
+    const moving = () => document.querySelectorAll('[data-moving="true"]').length;
+    const { again } = show([order()], { openOrderId: '1042' });
+    await settle();
+    expect(moving()).toBe(1);
+    expect(document.querySelectorAll('.animate-ring')).toHaveLength(1);
+    again({ orders: [mapOrder(order({ status: 'PARTIALLY_FILLED', filledQuantity: '0.2' }))] });
+    expect(document.querySelectorAll('.animate-next')).toHaveLength(1);
+    const cancelled = order({ status: 'CANCELLED', filledQuantity: '0.2' });
+    act(() => recordOrderFrame(cancelled));
+    again({ orders: [] });
+    await settle();
+    expect(stops().slice(-1)[0]).toBe('over Cancelled');
+    expect(moving()).toBe(0);
+    expect(document.querySelectorAll('.animate-ring, .animate-next')).toHaveLength(0);
+  });
+
   it('a waiting order is in the market; a new openOrderId opens its row, one at a time', async () => {
     routes.trail = () => page([accepted, booked]);
     const orders = [order(), order({ orderId: '7', createdAt: at(5) })];

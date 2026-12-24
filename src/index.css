@@ -35,6 +35,28 @@
   --radius-md: 7px;
   --radius-lg: 9px;
 
+  /* An order at work: a streak along the line ahead of it, a ring around the
+     stop it is at, and the part of the bar that fills next. */
+  --animate-flow-x: flow-x 1.8s ease-in-out infinite;
+  --animate-flow-y: flow-y 1.8s ease-in-out infinite;
+  --animate-ring: ring 1.8s ease-out infinite;
+  --animate-next: next 1.8s ease-in-out infinite;
+
+  @keyframes flow-x {
+    to { transform: translateX(400%); }
+  }
+  @keyframes flow-y {
+    to { transform: translateY(400%); }
+  }
+  @keyframes ring {
+    from { transform: scale(1); opacity: 0.6; }
+    70%, to { transform: scale(1.4); opacity: 0; }
+  }
+  @keyframes next {
+    from, to { opacity: 0; }
+    50% { opacity: 0.45; }
+  }
+
   --shadow-pop: 0 8px 24px rgba(22, 32, 42, 0.16);
 }
 
@@ -86,5 +108,6 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
   }
 }
