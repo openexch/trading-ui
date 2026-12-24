@@ -25,7 +25,9 @@ import type {
  *   buckets keep distinct slots so the new-bucket append still happens.
  * - CANDLE_HISTORY: supersedes queued candle messages for its market.
  * - BOOK_SNAPSHOT: supersedes ALL queued book messages for its market
- *   (a snapshot replaces the whole book, earlier deltas are moot).
+ *   (a snapshot replaces the whole book, earlier deltas are moot). Except an
+ *   empty stale one: it says that the service starts over, and the book after
+ *   it counts only because of it.
  * - BOOK_DELTA: passed through IN ORDER, never collapsed — the delta handler
  *   is positional (NEW_LEVEL inserts blindly, UPDATE_LEVEL no-ops on missing
  *   levels), so dropping intermediates can corrupt the book. The frame batch
@@ -43,6 +45,11 @@ import type {
 
 const MAX_PENDING_BOOK_DELTAS = 3000;
 const MAX_MERGED_TRADES = 500;
+
+/** An empty stale book: the service has none and starts over. */
+export function startsOver(msg: WebSocketMessage): boolean {
+  return msg.type === 'BOOK_SNAPSHOT' && msg.stale === true && msg.bids.length === 0 && msg.asks.length === 0;
+}
 
 interface Slot {
   key: string | null;
@@ -115,7 +122,7 @@ export class MessageConflator {
         const marketId = (msg as { marketId: number }).marketId;
         const purged = this.purge(
           (s) =>
-            (s.msg?.type === 'BOOK_DELTA' || s.msg?.type === 'BOOK_SNAPSHOT') &&
+            (s.msg?.type === 'BOOK_DELTA' || (s.msg?.type === 'BOOK_SNAPSHOT' && (startsOver(msg) || !startsOver(s.msg)))) &&
             (s.msg as { marketId: number }).marketId === marketId
         );
         this.stats.coalesced += purged;

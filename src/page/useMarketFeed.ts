@@ -26,6 +26,7 @@ import { useWebSocket } from '../hooks/useWebSocket';
 import { noticeMarkets, refreshMarkets } from '../markets/marketStore';
 import type { CandleData, Market, WebSocketMessage } from '../types/market';
 import { foldLiveCandle, mergeLiveCandle, type ChartInterval } from '../utils/candles';
+import { startsOver } from '../utils/conflation';
 import type { OrderBlock } from './ports';
 
 /** 24 hours of 1 minute buckets; wider intervals come with their own history. */
@@ -103,7 +104,11 @@ export function useMarketFeed(market: Market) {
           trustBook();
           lastFrameRef.current = Date.now();
         }
-        if (message.stale && message.bids.length === 0 && message.asks.length === 0) return;
+        if (startsOver(message)) {
+          // The service starts over: the next book counts whatever its version.
+          awaitSnapshot();
+          return;
+        }
         // Last: a buffered change that does not follow this book closes the
         // form again.
         handleBookSnapshot(message);
@@ -163,7 +168,7 @@ export function useMarketFeed(market: Market) {
         return;
     }
   }, [handleBookSnapshot, handleBookUpdate, handleBookDelta, handleTradesBatch, handleTrades,
-    handleTickers, handleTickerStats, setStats, distrustBook, trustBook]);
+    handleTickers, handleTickerStats, setStats, distrustBook, trustBook, awaitSnapshot]);
 
   // One read at a time decides: an answer for a chart the page has left is
   // dropped.

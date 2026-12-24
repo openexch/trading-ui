@@ -23,7 +23,8 @@ const MAX_PENDING_DELTAS = 256;
  */
 export function useOrderBook(onResync?: () => void) {
   const [orderBook, setOrderBook] = useState<OrderBook>(INITIAL_ORDER_BOOK);
-  // Current applied book version (0 = legacy/no versioning upstream).
+  // Version of the book held; 0 while there is none, or for the empty book of
+  // a market nobody has used yet. A book with levels never has version 0.
   const bookVersionRef = useRef(0);
   // True while we buffer deltas waiting for a snapshot to stitch against.
   const awaitingSnapshotRef = useRef(true);
@@ -37,14 +38,11 @@ export function useOrderBook(onResync?: () => void) {
       asks: message.asks,
       lastUpdate: message.timestamp,
     });
-    bookVersionRef.current = message.bookVersion ?? 0;
+    bookVersionRef.current = message.bookVersion;
   }, []);
 
   const handleBookSnapshot = useCallback((message: BookSnapshotMessage) => {
-    const snapV = message.bookVersion ?? 0;
-
-    if (!awaitingSnapshotRef.current && snapV > 0 && bookVersionRef.current > 0
-        && snapV < bookVersionRef.current) {
+    if (!awaitingSnapshotRef.current && message.bookVersion < bookVersionRef.current) {
       // Stale pushed snapshot (e.g. re-broadcast for another client's
       // resync) — our delta-chained state is already newer.
       return;
@@ -57,12 +55,9 @@ export function useOrderBook(onResync?: () => void) {
     const pending = pendingDeltasRef.current;
     pendingDeltasRef.current = [];
     for (const delta of pending) {
-      const to = delta.bookVersion ?? 0;
-      if (snapV > 0 && to > 0 && to <= snapV) {
-        continue; // already contained in the snapshot
-      }
-      // Route through the chain gate so a gap inside the buffer also
-      // triggers a clean resync instead of applying past it.
+      // Route through the chain gate: it drops what the snapshot already
+      // contains, and a gap inside the buffer triggers a clean resync
+      // instead of applying past it.
       deltaGateRef.current?.(delta);
     }
   }, [adoptSnapshot]);
@@ -81,13 +76,13 @@ export function useOrderBook(onResync?: () => void) {
 
         if (change.updateType === 'DELETE_LEVEL') {
           // Remove the level
-          const idx = levels.findIndex(l => Math.abs(l.price - change.price) < 0.0000001);
+          const idx = levels.findIndex(l => l.price === change.price);
           if (idx >= 0) {
             levels.splice(idx, 1);
           }
         } else if (change.updateType === 'UPDATE_LEVEL') {
           // Update existing level
-          const idx = levels.findIndex(l => Math.abs(l.price - change.price) < 0.0000001);
+          const idx = levels.findIndex(l => l.price === change.price);
           if (idx >= 0) {
             levels[idx] = {
               price: change.price,
@@ -137,13 +132,12 @@ export function useOrderBook(onResync?: () => void) {
       };
     });
 
-    bookVersionRef.current = message.bookVersion ?? 0;
+    bookVersionRef.current = message.bookVersion;
   }, []);
 
   // handleBookDelta is the chain gate in front of applyDelta.
   const handleBookDelta = useCallback((message: BookDeltaMessage) => {
-    const from = message.fromVersion ?? 0;
-    const to = message.bookVersion ?? 0;
+    const { fromVersion: from, bookVersion: to } = message;
 
     // Awaiting a snapshot (fresh subscribe, reconnect, or resync after a
     // gap): buffer deltas for stitching once it arrives.
@@ -152,12 +146,6 @@ export function useOrderBook(onResync?: () => void) {
       if (pendingDeltasRef.current.length > MAX_PENDING_DELTAS) {
         pendingDeltasRef.current.shift();
       }
-      return;
-    }
-
-    // Legacy path (no versions from the server): apply blindly, as before.
-    if (to === 0 || bookVersionRef.current === 0) {
-      applyDelta(message);
       return;
     }
 
