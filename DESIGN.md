@@ -109,7 +109,11 @@ Buy and Sell button does that, once per press.
 - **The market feed is down.** The last prices stay on screen with the time
   they are from, and the form is closed. A new connection is not enough to
   open it: it opens with the first current book.
-- **Trading is paused.** New orders are closed, cancelling stays open.
+- **New orders are closed.** The form says why in one of four ways: trading is
+  paused, no new orders are taken because they cannot be traded, the exchange
+  is closed, or it is checking itself. A check of less than a second closes the
+  button without a word. Cancelling stays open. A reason the page does not know
+  reads as a pause; no code of the exchange is ever shown.
 - **An order is refused after it was accepted.** The matching engine decides
   after the core. The form says so for the order it follows. Any other
   refusal, or one that arrives while the form is out of sight, becomes a

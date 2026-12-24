@@ -25,6 +25,7 @@ import type { FieldName } from '../trading/plan';
 import { SENDING_TEXT, UNKNOWN_TEXT, acceptedText, further, isSettled, refusedText } from '../trading/result';
 import type { ResultText } from '../trading/result';
 import { gridOf, numberUnits, quoteText, readText, unitsText } from '../trading/units';
+import { HALTED } from '../words/halted';
 import { NumberField } from './NumberField';
 import { OrderPanel } from './OrderPanel';
 import type { Followed, ResultAction } from './OrderPanel';
@@ -95,7 +96,7 @@ export function OrderForm(props: OrderFormProps) {
   const loading = orderBook.lastUpdate === 0;
   // A block of less than a second closes the form without a word or a colour
   // changing: nothing may flash when somebody comes back to the page.
-  const said = block?.kind === 'offline' && block.brief ? null : block;
+  const said = block?.brief ? null : block;
   const looksClosed = said !== null || loading || busy || plan.fields === null || !fundsOk;
   const closed = block !== null || looksClosed;
 
@@ -132,8 +133,8 @@ export function OrderForm(props: OrderFormProps) {
   // An empty book before its first snapshot says nothing about the market.
   if (loading) sentence = 'Loading prices.';
   if (said?.kind === 'halted') {
-    sentence = 'New orders are closed until trading starts again. What you typed stays here.';
-    note = 'Trading is paused on this market. You can still cancel open orders.';
+    sentence = HALTED[said.cause].sentence;
+    note = HALTED[said.cause].note;
   } else if (said?.kind === 'offline') {
     sentence = 'Prices may be out of date, so new orders are closed for now. What you typed stays here.';
     note = 'No connection. You can order again when it is back.';
@@ -151,7 +152,7 @@ export function OrderForm(props: OrderFormProps) {
       ? `Your account is ready with ${quoteText(money, 'down')} ${quote} of demo money. Your order is still here.`
       : fundsNote(market, draft.side, funds, bestBid);
   }
-  const goText = said?.kind === 'halted' ? 'Trading is paused'
+  const goText = said?.kind === 'halted' ? HALTED[said.cause].button
     : said?.kind === 'offline' ? 'Reconnecting'
       : sending?.phase === 'unknown' ? 'Checking your order'
         : busy ? 'Sending' : `${buy ? 'Buy' : 'Sell'} ${base}`;

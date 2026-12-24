@@ -2,9 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { statusWords } from '../orders/orderText';
 import {
-  accountRefusal, cancelRefusal, orderRefusal, rawRefusal, reasonNext, reasonSentence, reasonTitle, reasonWords,
+  accountRefusal, cancelRefusal, endReason, orderRefusal, rawRefusal, reasonNext, reasonSentence, reasonTitle, reasonWords,
   transferRefusal, TRANSFER_NOT_SENT, TRANSFER_UNKNOWN,
 } from './refusals';
+import { HALTED } from './halted';
 import type { Refusal } from './refusals';
 
 /** Every machine code of the gateway's API, with the statuses it comes with. */
@@ -13,7 +14,7 @@ const CODES: Record<string, number[]> = {
   FEATURE_DISABLED: [404], METHOD_NOT_ALLOWED: [405], CONFLICT: [409], REJECTED: [422], RATE_LIMITED: [429],
   INTERNAL: [500], ADMISSION_CLOSED: [503], CORE_UNAVAILABLE: [503], OVERLOADED: [503], AUTH_UNAVAILABLE: [503],
   AUTH_BUSY: [503], IDENTITY_STORE_INCONSISTENT: [503], HISTORY_UNAVAILABLE: [503], HISTORY_BUSY: [503],
-  MOVEMENTS_UNAVAILABLE: [503], OUTCOME_UNKNOWN: [504],
+  MOVEMENTS_UNAVAILABLE: [503], NO_MATCHING: [503], START_CHECK: [503], CORE_BEHIND: [503], MATCH_BEHIND: [503], OUTCOME_UNKNOWN: [504],
 };
 /** Every reason an order, a cancel or a change can be refused with. */
 const ORDER_REASONS = [
@@ -24,7 +25,8 @@ const ORDER_REASONS = [
   'ME_UNKNOWN_LEG', 'ME_CAPACITY', 'ME_CONFLICT', 'HOLD_FAULT', 'UNSUPPORTED_FLAGS', 'NO_REFERENCE_PRICE',
   'AMEND_PENDING', 'TOO_MANY_PENDING_REQUESTS', 'STOP_WOULD_TRIGGER_IMMEDIATELY', 'UNSUPPORTED_TIF',
   'UNREGISTERED_SESSION', 'NOT_RESUMABLE', 'PRICE_OUT_OF_BAND', 'PRICE_OFF_TICK', 'QTY_OFF_LOT', 'FEED_HALTED',
-  'ME_LANE_INACTIVE', 'ME_INVALID', 'ME_RELEASED',
+  'ME_LANE_INACTIVE', 'ME_INVALID', 'ME_RELEASED', 'NO_MATCHING', 'START_CHECK', 'CORE_BEHIND', 'MATCH_BEHIND',
+  endReason({ reason: 'ME_REJECTED', meReason: 19 })!,
 ];
 const MONEY_REASONS = ['NONE', 'INSUFFICIENT_FUNDS', 'INVALID_AMOUNT', 'UNKNOWN_HOLD', 'BALANCE_OVERFLOW', 'REQUEST_ID_MISMATCH'];
 
@@ -44,6 +46,7 @@ const answers: Refusal[] = [
   ...MONEY_REASONS.map(reason => ({ code: 'REJECTED', status: 422, reason })),
   // Not known to this page, or not from the exchange at all.
   { code: 'SOME_FUTURE_CODE', status: 418 }, { code: 'REJECTED', status: 422, reason: 'SOME_FUTURE_REASON' },
+  { code: 'INTERNAL', status: 500, reason: 'REASON_61' },
   { code: 'constructor', status: 400, reason: 'toString' },
   ...[400, 401, 403, 404, 413, 429, 500, 502, 503].map(status => ({ code: null, reason: null, status })),
   { notSent: true }, {},
@@ -86,6 +89,10 @@ describe('every refusal in plain words', () => {
     for (const none of ['NONE', 'SOME_FUTURE_REASON', null]) expect(reasonSentence(none)).toBeNull();
   });
 
+  it('why new orders are closed', () => {
+    for (const w of Object.values(HALTED)) for (const text of Object.values(w)) expect(text).toSatisfy(isPlain);
+  });
+
   it('the fixed texts of a transfer', () => {
     for (const text of [TRANSFER_NOT_SENT, TRANSFER_UNKNOWN]) expect(text).toSatisfy(isPlain);
   });
@@ -99,6 +106,30 @@ describe('what a refusal says', () => {
       .toEqual(['You are sending too fast', 'We did not take your order or any money.', 'Try again in 6 seconds.']);
     expect(orderRefusal({ code: 'ADMISSION_CLOSED', status: 503, reason: 'GATE_CLOSED', retryAfterMs: 1000 }))
       .toEqual(['Trading is paused', 'We did not take your order or any money.', 'Try again when trading opens.']);
+  });
+
+  it('an exchange that takes nothing for now says so, and that nothing was taken', () => {
+    const refused = (code: string, retryAfterMs: number | null) => orderRefusal({ code, reason: code, status: 503, retryAfterMs });
+    const nothing = 'We did not take your order or any money.';
+    expect(refused('NO_MATCHING', 1000)).toEqual(['The exchange takes no new orders right now', nothing, 'Try again in a moment.']);
+    expect(refused('START_CHECK', 1000)).toEqual(['The exchange is checking itself', nothing, 'Try again in a moment.']);
+    for (const code of ['CORE_BEHIND', 'MATCH_BEHIND']) {
+      expect(refused(code, null)).toEqual(['The exchange is closed right now', nothing, 'Try again when trading opens.']);
+    }
+    expect(transferRefusal({ code: 'CORE_BEHIND', reason: 'CORE_BEHIND', status: 503 }))
+      .toBe('The exchange is closed right now. No money was moved. Try again when trading opens.');
+  });
+
+  it('an order that was reached too late is told by its number, any other number is not', () => {
+    const late = endReason({ reason: 'ME_REJECTED', meReason: 19 });
+    expect([reasonTitle(late), reasonNext(late)]).toEqual(['The order could not be done in time', 'Send it again if you still want it.']);
+    for (const meReason of [0, 8, 20, null, undefined]) expect(endReason({ reason: 'ME_REJECTED', meReason })).toBe('ME_REJECTED');
+    expect(endReason({ reason: 'EXPIRED', meReason: 19 })).toBe('EXPIRED');
+    expect(endReason({})).toBeNull();
+  });
+
+  it('a reason of a later version reads as its kind', () => {
+    expect(orderRefusal({ code: 'INTERNAL', reason: 'REASON_61', status: 500 })[0]).toBe('Something went wrong on our side');
   });
 
   it('never says that nothing was taken when that is not known', () => {

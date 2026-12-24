@@ -14,6 +14,7 @@ import type { ApiOrder, OrderStatus, UserOrder } from '../types/market';
 import { addFill, fillTotals } from './fills';
 import type { FillSet, FillWire } from './fills';
 import { progressOf } from './progress';
+import { endReason } from '../words/refusals';
 
 export interface OrderRow {
   orderId: string;
@@ -73,7 +74,7 @@ function fromFinished(o: ApiOrder, average: string | null): OrderRow | null {
       quantity: o.quantity,
       filled: o.filledQuantity,
       status: o.status as OrderStatus,
-      reason: o.reason,
+      reason: endReason(o),
       createdAtMs: parseGatewayTime(o.createdAt, 'createdAt'),
       working: null,
     };

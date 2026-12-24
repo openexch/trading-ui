@@ -41,10 +41,21 @@ const ALREADY_SENT: Words = {
   next: 'Check My orders before you order again.',
   order: 'We did not take it a second time.',
 };
+const CLOSED: Words = { what: 'the exchange is closed right now', next: 'Try again when trading opens.' };
 const NOT_RIGHT: Words = { what: 'something in the order is not right', next: 'Check the numbers and try again.' };
 const NOT_PLACED: Words = { what: 'the order could not be placed', next: 'Check the price and try again.' };
 const NO_HISTORY: Words = { what: 'the history cannot be read right now', next: null };
 const GENERAL: Words = { what: 'that did not work', next: 'Try again in a moment.' };
+
+/** This page's own name for an order that trades at once or not at all and was
+ *  reached too late: on the wire ME_REJECTED with this number beside it. */
+const TOO_LATE = 'ME_TOO_LATE';
+const TOO_LATE_NUMBER = 19;
+
+/** Why an order row ended, as one reason the words below know. */
+export function endReason(row: { reason?: string | null; meReason?: number | null }): string | null {
+  return row.reason === 'ME_REJECTED' && row.meReason === TOO_LATE_NUMBER ? TOO_LATE : row.reason ?? null;
+}
 
 /** Why the exchange decided against it. */
 const REASON: Readonly<Record<string, Words>> = {
@@ -64,6 +75,11 @@ const REASON: Readonly<Record<string, Words>> = {
   RATE_LIMIT: TOO_FAST,
   TOO_MANY_PENDING_REQUESTS: TOO_FAST,
   GATE_CLOSED: PAUSED,
+  NO_MATCHING: { what: 'the exchange takes no new orders right now', next: null },
+  // Ends by itself; the other two do not.
+  START_CHECK: { what: 'the exchange is checking itself', next: null },
+  CORE_BEHIND: CLOSED,
+  MATCH_BEHIND: CLOSED,
   CIRCUIT_BREAKER: { ...PAUSED, what: 'trading is paused on this market' },
   UNKNOWN_MARKET: { what: 'this market is not available', next: 'Reload the page and choose a market.' },
   UNKNOWN_ORDER: { what: 'we could not find this order', next: 'Check My orders.' },
@@ -87,6 +103,7 @@ const REASON: Readonly<Record<string, Words>> = {
   NONE: OUR_SIDE,
 
   ME_REJECTED: NOT_PLACED,
+  [TOO_LATE]: { what: 'the order could not be done in time', next: 'Send it again if you still want it.' },
   ME_INVALID: OUR_SIDE,
   ME_UNKNOWN_LEG: OUR_SIDE,
   ME_CAPACITY: { ...BUSY, next: 'Try again in a moment.' },
@@ -109,6 +126,10 @@ const CODE: Readonly<Record<string, Words>> = {
   CONFLICT: { what: 'something changed in the meantime', next: 'Check My orders and try again.' },
   RATE_LIMITED: TOO_FAST,
   ADMISSION_CLOSED: PAUSED,
+  NO_MATCHING: REASON.NO_MATCHING,
+  START_CHECK: REASON.START_CHECK,
+  CORE_BEHIND: CLOSED,
+  MATCH_BEHIND: CLOSED,
   CORE_UNAVAILABLE: BUSY,
   OVERLOADED: BUSY,
   AUTH_UNAVAILABLE: BUSY,

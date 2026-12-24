@@ -13,7 +13,7 @@
  * does not touch that gate. What a read does not name, or a read that failed,
  * leaves unknown: a halt that may be over must not keep the form closed.
  */
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { apiRequest } from '../api/gateway';
 
 export interface AdmissionFrame {
@@ -21,7 +21,22 @@ export interface AdmissionFrame {
   marketId: string;
   gate: 'OPEN' | 'SUSPENDED' | null;
   circuitBreaker: boolean | null;
+  /** Why the gate is closed, as on the wire. */
+  reasons: readonly string[];
 }
+
+/** Why the exchange takes no new orders, as far as a person needs to know.
+ *  `paused`: somebody or something stopped trading, and every reason this
+ *  page does not know. `no-matching`: orders cannot be traded for now.
+ *  `closed`: the exchange found something wrong with itself. `checking`: it
+ *  looks at itself after a change of leader, mostly for milliseconds. */
+export type HaltCause = 'paused' | 'no-matching' | 'closed' | 'checking';
+
+const CAUSE: ReadonlyMap<string, HaltCause> = new Map([
+  ['NO_MATCHING', 'no-matching'], ['CORE_BEHIND', 'closed'], ['MATCH_BEHIND', 'closed'], ['START_CHECK', 'checking'],
+]);
+/** The one that is said when there are several. */
+const FIRST: readonly HaltCause[] = ['paused', 'closed', 'no-matching', 'checking'];
 
 const GLOBAL = '0';
 /** A page that is hidden and shown again and again reads at most this often. */
@@ -38,6 +53,7 @@ export function parseAdmission(raw: unknown): AdmissionFrame | null {
     marketId: o.marketId,
     gate: o.gate === 'OPEN' || o.gate === 'SUSPENDED' ? o.gate : null,
     circuitBreaker: typeof o.circuitBreaker === 'boolean' ? o.circuitBreaker : null,
+    reasons: Array.isArray(o.reasons) ? o.reasons.filter(r => typeof r === 'string') : [],
   };
 }
 
@@ -45,6 +61,12 @@ function closed(g: AdmissionFrame | undefined): boolean | null {
   if (!g) return null;
   if (g.gate === 'SUSPENDED' || g.circuitBreaker === true) return true;
   return g.gate === 'OPEN' && g.circuitBreaker === false ? false : null;
+}
+
+function causesOf(g: AdmissionFrame | undefined): HaltCause[] {
+  if (!g || closed(g) !== true) return [];
+  if (g.circuitBreaker === true || g.reasons.length === 0) return ['paused'];
+  return g.reasons.map(r => CAUSE.get(r) ?? 'paused');
 }
 
 /** The gate rows of a status answer; none when the read failed. */
@@ -63,6 +85,8 @@ async function readStatus(): Promise<AdmissionFrame[]> {
 
 export interface AdmissionStore {
   halted: (marketId: number) => boolean | null;
+  /** Null while new orders are not known to be closed. */
+  cause: (marketId: number) => HaltCause | null;
   subscribe: (listener: () => void) => () => void;
   frame: (frame: AdmissionFrame) => void;
   /** Read the status now. While a read is on its way, one more follows it:
@@ -116,6 +140,10 @@ export function createAdmissionStore(read: () => Promise<AdmissionFrame[]> = rea
       if (both.includes(true)) return true;
       return both.includes(null) ? null : false;
     },
+    cause: marketId => {
+      const all = [GLOBAL, String(marketId)].flatMap(id => causesOf(gates.get(id)?.row));
+      return FIRST.find(c => all.includes(c)) ?? null;
+    },
     subscribe: listener => {
       if (listeners.size === 0) document.addEventListener('visibilitychange', onVisible);
       listeners.add(listener);
@@ -137,9 +165,32 @@ export function createAdmissionStore(read: () => Promise<AdmissionFrame[]> = rea
 /** The app's one store. */
 export const admissionStore = createAdmissionStore();
 
-/** `halted`: true when either gate is closed, false when both are known to be
- *  open, null when that is not known. */
-export function useAdmission(marketId: number, store: AdmissionStore = admissionStore): { halted: boolean | null } {
-  const get = useCallback(() => store.halted(marketId), [store, marketId]);
-  return { halted: useSyncExternalStore(store.subscribe, get, get) };
+/** A check shorter than this closes the form without a word. */
+const BRIEF_MS = 1000;
+
+export interface Admission {
+  /** True when either gate is closed, false when both are known to be open,
+   *  null when that is not known. */
+  halted: boolean | null;
+  cause: HaltCause | null;
+  /** A check that has only just begun. */
+  brief: boolean;
+}
+
+export function useAdmission(marketId: number, store: AdmissionStore = admissionStore): Admission {
+  const getHalted = useCallback(() => store.halted(marketId), [store, marketId]);
+  const getCause = useCallback(() => store.cause(marketId), [store, marketId]);
+  const halted = useSyncExternalStore(store.subscribe, getHalted, getHalted);
+  const cause = useSyncExternalStore(store.subscribe, getCause, getCause);
+  const checking = cause === 'checking';
+  const [lasting, setLasting] = useState(false);
+  useEffect(() => {
+    if (!checking) return;
+    const t = window.setTimeout(() => setLasting(true), BRIEF_MS);
+    return () => {
+      window.clearTimeout(t);
+      setLasting(false);
+    };
+  }, [checking]);
+  return { halted, cause, brief: checking && !lasting };
 }

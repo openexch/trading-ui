@@ -14,6 +14,7 @@ import { EngineStrip } from '../engines/EngineStrip';
 import type { Market, MarketStats } from '../types/market';
 import type { TickerMap } from '../utils/tickers';
 import { clockText, NONE, percentText, priceText } from './format';
+import { HALTED } from '../words/halted';
 import { MarketPicker } from './MarketPicker';
 import type { OrderBlock, PageSize } from './ports';
 import { RollingPrice } from './RollingPrice';
@@ -166,6 +167,6 @@ function Sentence({ phone, block, notice, onCloseNotice }: {
       </span>
     );
   }
-  if (block?.kind === 'halted') return <span className={MARK}>Trading is paused on this market</span>;
+  if (block?.kind === 'halted' && !block.brief) return <span className={MARK}>{HALTED[block.cause].head}</span>;
   return <span className="truncate text-secondary">{phone ? 'Demo. The money is not real.' : 'Demo exchange. The money is not real.'}</span>;
 }

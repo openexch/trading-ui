@@ -40,6 +40,13 @@ describe('submitOrder', () => {
     });
     answer(503, refusal('CORE_UNAVAILABLE'));
     expect(await api().submitOrder(ORDER)).toMatchObject({ outcomeUnknown: false, coreUnavailable: true });
+    // Nothing is recorded by an exchange that takes nothing new for now.
+    for (const code of ['NO_MATCHING', 'START_CHECK', 'CORE_BEHIND', 'MATCH_BEHIND']) {
+      for (const reason of [code, null]) {
+        answer(503, refusal(code, reason));
+        expect(await api().submitOrder(ORDER), code).toMatchObject({ code, reason, outcomeUnknown: false });
+      }
+    }
     vi.stubGlobal('fetch', vi.fn(async () =>
       new Response(JSON.stringify(refusal('RATE_LIMITED')), { status: 429, headers: { 'Retry-After': '6' } })));
     expect(await api().submitOrder(ORDER)).toMatchObject({ outcomeUnknown: false, retryAfterMs: 6000 });

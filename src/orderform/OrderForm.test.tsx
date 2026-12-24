@@ -353,11 +353,14 @@ describe('closed', () => {
   });
 
   it('a block closes the button and leaves the draft', () => {
-    const { change, onSubmit } = setup({ block: { kind: 'halted' } });
+    const { change, onSubmit } = setup({ block: { kind: 'halted', cause: 'paused', brief: false } });
     type(SPEND, '250');
     expect(field(SPEND).value).toBe('250');
     fireEvent.keyDown(field(SPEND), { key: 'Enter' });
     expect(button('Trading is paused').disabled).toBe(true);
+    change({ block: { kind: 'halted', cause: 'no-matching', brief: false } });
+    expect(button('No new orders right now').disabled).toBe(true);
+    expect(screen.getByText(/takes no new ones/)).toBeTruthy();
     change({ block: { kind: 'offline', sinceMs: null, brief: false } });
     expect(button('Reconnecting').disabled).toBe(true);
     expect(onSubmit).not.toHaveBeenCalled();
@@ -370,6 +373,8 @@ describe('closed', () => {
     const words = () => document.body.textContent;
     const before = words();
     const look = button('Buy BTC').className;
+    change({ block: { kind: 'halted', cause: 'checking', brief: true } });
+    expect(words()).toBe(before);
     change({ block: { kind: 'offline', sinceMs: null, brief: true } });
     expect(words()).toBe(before);
     expect(button('Buy BTC').className).toBe(look);

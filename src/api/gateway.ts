@@ -12,6 +12,12 @@ import { API_BASE, getAuthHeaders } from '../config';
 /** The v2 REST prefix. */
 export const API_V2 = '/api/v2';
 
+/** The 503 codes of an exchange that takes nothing new for now. Nothing was
+ *  recorded for a request answered with one of them. */
+export const CLOSED_CODES: ReadonlySet<string> = new Set([
+  'ADMISSION_CLOSED', 'NO_MATCHING', 'START_CHECK', 'CORE_BEHIND', 'MATCH_BEHIND',
+]);
+
 export interface ApiErrorBody {
   error: string | null;
   code: string | null;
