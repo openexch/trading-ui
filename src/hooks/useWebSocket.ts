@@ -118,7 +118,7 @@ export function useWebSocket({ marketId, onMessage, onReconnecting, onWoke, onBo
     // Fallback to localhost for development
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = window.location.hostname;
-    return `${protocol}//${host}:8081/ws`;
+    return `${protocol}//${host}:8083/ws`;
   }, []);
 
   const clearTimers = useCallback(() => {

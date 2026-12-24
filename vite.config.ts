@@ -17,12 +17,12 @@ export default defineConfig({
       // contexts in key order, so '/ws/v2' must win over the market-data
       // service's '/ws' prefix. Point it at your local STREAM_WS_BIND.
       '/ws/v2': {
-        target: 'ws://localhost:8084',
+        target: 'ws://localhost:8081',
         ws: true,
       },
       // The market-data service (oe-marketdata, MD_PUBLIC_BIND).
       '/ws': {
-        target: 'ws://localhost:8081',
+        target: 'ws://localhost:8083',
         ws: true,
       },
       // The REST gateway (oe-gateway, GATEWAY_HTTP_BIND).
@@ -31,7 +31,7 @@ export default defineConfig({
         changeOrigin: true,
       },
       '/api/candles': {
-        target: 'http://localhost:8081',
+        target: 'http://localhost:8083',
         changeOrigin: true,
       },
     },
@@ -42,11 +42,11 @@ export default defineConfig({
     proxy: {
       // Keep in sync with server.proxy above ('/ws/v2' before '/ws').
       '/ws/v2': {
-        target: 'ws://localhost:8084',
+        target: 'ws://localhost:8081',
         ws: true,
       },
       '/ws': {
-        target: 'ws://localhost:8081',
+        target: 'ws://localhost:8083',
         ws: true,
       },
       '/api/v2': {
@@ -54,7 +54,7 @@ export default defineConfig({
         changeOrigin: true,
       },
       '/api/candles': {
-        target: 'http://localhost:8081',
+        target: 'http://localhost:8083',
         changeOrigin: true,
       },
     },
