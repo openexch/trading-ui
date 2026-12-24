@@ -55,7 +55,7 @@ function Pages({ engines }: { engines: boolean }) {
       </main>
       {engines && (
         <main className={phone ? 'min-h-0 flex-1 overflow-y-auto' : ''}>
-          <EnginesPage size={win.size} height={win.height} />
+          <EnginesPage size={win.size} width={win.width} height={win.height} />
         </main>
       )}
       {accountWindow !== null && (

@@ -131,10 +131,21 @@ Buy and Sell button does that, once per press.
 - A difference between two times is shown only when one clock measured both.
 - A stream that is down leaves dashes, not the last values.
 - A state hash that differs is shown and names the node.
-- On a large screen the height left under the cards holds the write rates: each
-  log in bytes per second, the journal in entries per second, for the last two
-  minutes. The line holds only what the page has received since it was opened,
-  and a stretch it did not see is a gap.
+- Every node's log is a tape of the last 100 seconds. A bar is what the node
+  applied between two readings, as wide as the time between them and as high as
+  the bytes per second. A node that did not answer has a thin line, a stretch
+  the page did not see is empty. The tape starts empty when the page is opened:
+  the stream has no history, and nothing is made up for it.
+- A full lane is a little over twice the usual rate. A node that reads what it
+  missed fills its lane and leaves the scale alone. The numbers are under the
+  pointer.
+- Green on a tape is the node that led then. Snapshots, a new leader and a time
+  without one are named above the lanes.
+- The lights between the clusters show a direction and how much goes there, not
+  single orders. Without a reading there are none.
+- The page has no buttons: it shows real engines and does nothing to them.
+- With less motion asked for the tapes step once a second, and nothing else
+  moves.
 
 ## Colour, type and shape
 
