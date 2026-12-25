@@ -91,6 +91,7 @@ export interface OrderFormProps {
 }
 
 export interface MyOrdersProps {
+  onDownloadAvailability?: (available: boolean) => void;
   size: PageSize;
   signedIn: boolean;
   /** Working orders, newest first, stops that wait for their trigger too. */

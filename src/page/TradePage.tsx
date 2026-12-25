@@ -19,6 +19,7 @@ import type { ReactNode } from 'react';
 import { EV, track, updateContext } from '../analytics';
 import { useAdmission } from '../hooks/useAdmission';
 import { MyBalance } from '../orders/MyBalance';
+import { DownloadOrders } from '../orders/DownloadOrders';
 import { MyOrders } from '../orders/MyOrders';
 import { ownPrices } from '../orders/onBook';
 import { useOwnTrades } from '../orders/progress';
@@ -84,6 +85,7 @@ export function TradePage({ window: win, markets, signedIn, orderFeed, tab, onTa
   const [listTab, setListTab] = useState<'prices' | 'trades'>('prices');
   const [ownTab, setOwnTab] = useState<'orders' | 'balance'>('orders');
 
+  const [canDownload, setCanDownload] = useState(false);
   const own = useOwnTrades();
   const ownInBook = useMemo(() => ownPrices(orderFeed.orders, market.id), [orderFeed.orders, market.id]);
   const [marks, setMarks] = useState<OrderMarks | null>(null);
@@ -193,12 +195,17 @@ export function TradePage({ window: win, markets, signedIn, orderFeed, tab, onTa
             className={phone ? 'px-2' : `flex-none px-2 ${CARD}`}
             style={phone ? { height: height - PHONE_AROUND_TAB } : { height: ORDERS_HEIGHT[size] }}
           >
+            <div className="flex h-11 items-center justify-between">
             {balanceBox ? <h2 className="h-11 px-2 text-[14px] leading-11 font-semibold">My orders</h2> : (
               <div role="tablist" aria-label="My orders and balance" className="flex h-11 items-end gap-5 px-2 pb-0.5">
                 <ListTab on={ownTab === 'orders'} onSelect={() => setOwnTab('orders')}>My orders</ListTab>
                 <ListTab on={ownTab === 'balance'} onSelect={() => setOwnTab('balance')}>My balance</ListTab>
               </div>
             )}
+              {(balanceBox || ownTab === 'orders') && (
+                <DownloadOrders enabled={signedIn && canDownload} markets={markets} />
+              )}
+            </div>
             {/* Hidden, not removed: a cancel on its way keeps its row's state. */}
             <div hidden={!balanceBox && ownTab !== 'orders'} className={BELOW_TITLE}>
               <MyOrders
@@ -207,6 +214,7 @@ export function TradePage({ window: win, markets, signedIn, orderFeed, tab, onTa
                 orders={orderFeed.orders}
                 onCancel={orderFeed.cancel}
                 openOrderId={orderFeed.openOrderId}
+                onDownloadAvailability={setCanDownload}
               />
             </div>
             {!balanceBox && ownTab === 'balance' && (
