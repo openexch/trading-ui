@@ -158,7 +158,10 @@ components use nothing else: no colour values in a component.
   that closes the form.
 - Colour is never the only sign: there is always a word with it. The reader's
   own trades in the list say "You"; only a trade id both feeds carry makes one
-  theirs.
+  theirs. In the price list "You" stands at every price where
+  the reader has a resting order, and the title of a side counts the ones beyond
+  its last row. A stop order that has not started is not in the book and has no
+  mark.
 - The chart draws on a canvas and cannot read the tokens, so
   `src/components/Chart/palette.ts` repeats them. A test compares the two.
 - IBM Plex Sans in 400, 500 and 600, served with the page.

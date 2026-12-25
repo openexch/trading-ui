@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   digits roll, a price lights up when a trade hits it, new trades slide in with
   a bar for their size, and the chart has a pulsing dot at the last price and
   marks the trades of your order.
+- The price list marks the prices where you have an order, and says how many of
+  your orders stand beyond the prices on screen.
 - What became of an order has a panel of its own under the form, "Your order",
   with its way through the exchange as a few stops and its log positions. When
   its trades are known a light replays that way across the page. The page no
