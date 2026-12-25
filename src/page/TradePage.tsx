@@ -20,6 +20,7 @@ import { EV, track, updateContext } from '../analytics';
 import { useAdmission } from '../hooks/useAdmission';
 import { MyBalance } from '../orders/MyBalance';
 import { MyOrders } from '../orders/MyOrders';
+import { ownPrices } from '../orders/onBook';
 import { useOwnTrades } from '../orders/progress';
 import { OrderForm } from '../orderform/OrderForm';
 import type { Market } from '../types/market';
@@ -84,6 +85,7 @@ export function TradePage({ window: win, markets, signedIn, orderFeed, tab, onTa
   const [ownTab, setOwnTab] = useState<'orders' | 'balance'>('orders');
 
   const own = useOwnTrades();
+  const ownInBook = useMemo(() => ownPrices(orderFeed.orders, market.id), [orderFeed.orders, market.id]);
   const [marks, setMarks] = useState<OrderMarks | null>(null);
 
   const block = useMemo<OrderBlock | null>(
@@ -138,6 +140,7 @@ export function TradePage({ window: win, markets, signedIn, orderFeed, tab, onTa
       lastPrice={lastPrice}
       rows={levelRows(size, columns)}
       amountDecimals={decimals}
+      own={ownInBook}
       onPick={pick}
     />
   );

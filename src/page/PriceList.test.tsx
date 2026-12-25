@@ -9,11 +9,12 @@ afterEach(cleanup);
 
 type Props = ComponentProps<typeof PriceList>;
 const market = { baseAsset: 'BTC', quoteAsset: 'USD', tickSize: 1 } as Props['market'];
+const NOBODY: Props['own'] = { buy: [], sell: [] };
 const levels = (...of: [number, number][]) => of.map(([price, quantity]) => ({ price, quantity })) as Props['orderBook']['asks'];
 
 it('draws the depth from the best price outwards, both sides on one scale', () => {
   const orderBook = { asks: levels([101, 1], [102, 2], [103, 1], [104, 9]), bids: levels([100, 3], [99, 5]), lastUpdate: 1 } as Props['orderBook'];
-  const { container } = render(<PriceList market={market} orderBook={orderBook} trades={[]} lastPrice={100} rows={3} amountDecimals={0} onPick={() => {}} />);
+  const { container } = render(<PriceList market={market} orderBook={orderBook} trades={[]} lastPrice={100} rows={3} amountDecimals={0} own={NOBODY} onPick={() => {}} />);
   const side = (name: string) =>
     [...container.querySelectorAll(`[aria-label="${name}"] button`)].map(b => [b.textContent, b.querySelector<HTMLElement>('[data-depth]')!.style.transform]);
   // The best price is next to the gap; a level that has no row does not count.
@@ -31,7 +32,7 @@ it('a row lights up when a trade hits its price, never for a first tape or one a
   });
   const orderBook = { asks: levels([101, 1], [102, 2]), bids: levels([100, 3]), lastUpdate: 1 } as Props['orderBook'];
   const trade = (seq: number, price: number) => ({ seq, price, quantity: 1, tradeCount: 1, timestamp: 0 });
-  const list = (trades: Props['trades']) => <PriceList market={market} orderBook={orderBook} trades={trades} lastPrice={100} rows={3} amountDecimals={0} onPick={() => {}} />;
+  const list = (trades: Props['trades']) => <PriceList market={market} orderBook={orderBook} trades={trades} lastPrice={100} rows={3} amountDecimals={0} own={NOBODY} onPick={() => {}} />;
   try {
     const { rerender } = render(list([]));
     const first = [trade(1, 101), trade(0, 100)];
@@ -53,4 +54,16 @@ it('a row lights up when a trade hits its price, never for a first tape or one a
     vi.unstubAllGlobals();
     delete (Element.prototype as Partial<Element>).animate;
   }
+});
+
+it('says "You" at the prices of own orders, and counts those beyond the last row', () => {
+  const orderBook = { asks: levels([101, 1], [102, 2], [103, 1], [104, 9]), bids: levels([100, 3], [99, 5]), lastUpdate: 1 } as Props['orderBook'];
+  // Two orders at 102, one behind the list; 98 has no level and the buyers' list is not full.
+  const { container } = render(
+    <PriceList market={market} orderBook={orderBook} trades={[]} lastPrice={100} rows={3} amountDecimals={0} own={{ sell: [102, 102, 104], buy: [100, 98] }} onPick={() => {}} />);
+  const mine = [...container.querySelectorAll('[data-own]')].map(e => e.closest<HTMLElement>('[data-price]')!);
+  expect(mine.map(b => b.dataset.price)).toEqual(['102', '100']);
+  expect(mine[0].textContent).toBe('102You2');
+  expect(mine[0].getAttribute('aria-label')).toMatch(/you have an order here$/);
+  expect([...container.querySelectorAll('[data-beyond]')].map(e => e.textContent)).toEqual(['Yours: 1 higher']);
 });
