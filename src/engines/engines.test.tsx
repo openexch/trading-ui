@@ -7,7 +7,7 @@ import { parseElectionFrame, parseEngineFrame } from '../ledger/engine';
 import type { ClusterKey } from '../ledger/engine';
 import { engineStore } from '../ledger/engineStore';
 import { EngineStrip } from './EngineStrip';
-import { EnginesPage } from './EnginesPage';
+import { EnginesPage, lanesFor } from './EnginesPage';
 import { behindText, clusterView, machineText, smallMachinesText, stateCheckText, verdict } from './engineView';
 
 const NOW = 1_800_000_000_000;
@@ -89,7 +89,7 @@ describe('verdict', () => {
       expect(say()).toEqual({
         text: 'Core is being updated, one node at a time. Node 3 is restarting. The exchange keeps running.', tone: 'update',
       });
-      const { container } = render(<MemoryRouter><EngineStrip size="base" /><EnginesPage size="base" height={900} /></MemoryRouter>);
+      const { container } = render(<MemoryRouter><EngineStrip size="base" /><EnginesPage size="base" width={1376} height={900} /></MemoryRouter>);
       expect(container.querySelector('[data-cluster="core"] [data-node="3"]')!.textContent).toContain('Updating');
       expect(container.querySelector('[data-engine="core"]')!.textContent).toContain('updating');
     });
@@ -264,7 +264,7 @@ describe('EngineStrip', () => {
 });
 
 describe('EnginesPage', () => {
-  const page = (size: 'base' | 'phone' | 'wide' | 'huge' = 'base', height = 768) => render(<EnginesPage size={size} height={height} />).container;
+  const page = (size: 'base' | 'phone' | 'wide' | 'huge' = 'base', width = 1376) => render(<EnginesPage size={size} width={width} height={768} />).container;
   const fact = (el: Element, label: string) => [...el.querySelectorAll('dt')].find(d => d.textContent === label)!.nextElementSibling!.textContent;
 
   it('shows both clusters, their nodes and the way to the balances', () => {
@@ -272,21 +272,21 @@ describe('EnginesPage', () => {
     const el = page();
     const c = el.querySelector('[data-cluster=core]')!;
     expect(c.textContent).toContain('Holds the balances and checks every order.');
-    expect(c.querySelector('[data-node="2"]')!.textContent).toBe('Node 2Follower48,211,80896 bytes1234…01231.0.02 vCPU, 8 GB, e2-standard-2, europe-west1-b');
-    expect(c.querySelector('[data-version]')!.getAttribute('title')).toBe('Build commit abcdef1234567');
+    expect(c.querySelector('[data-node="2"]')!.textContent).toBe('Node 2Follower1.0.0State hash 1234…012348,211,808, 96 bytes behind2 vCPU, 8 GB, e2-standard-2, europe-west1-b');
+    expect(c.querySelector('[data-version]')!.getAttribute('title')).toBe('Version, build commit abcdef1234567');
     expect(fact(c, 'Last election')).toBe('Leader 3 to 1, 2 days ago, 0.4 s without a leader');
     expect(fact(c, 'Last snapshot')).toBe('48,190,208, 14 min ago');
     expect(fact(c, 'State check')).toBe('All 3 nodes match');
-    expect(el.querySelector('[data-bridge]')!.textContent).toContain('Written, entries1,284,407Read by the core1,284,402Still to read5');
+    expect(el.querySelector('[data-bridge]')!.textContent).toContain('Journal entries written1,284,407Core still to read5');
     expect(el.querySelector('[data-small]')!.textContent).toBe('This demo runs on small machines: 2 vCPU each.');
   });
 
   it('a node that catches up shows what it applied, not what its leader announced', () => {
     const late = node(3, 'follower', { recovery: 'catching-up', appliedPosition: 40_000_000, behindBytes: 8_211_904 });
     show(frame({ nodes: [node(1, 'leader'), node(2, 'follower'), late] }));
-    const { container } = render(<MemoryRouter><EnginesPage size="base" height={900} /></MemoryRouter>);
+    const { container } = render(<MemoryRouter><EnginesPage size="base" width={1376} height={900} /></MemoryRouter>);
     const row = container.querySelector('[data-cluster="core"] [data-node="3"]')!.textContent!;
-    expect(row).toContain('Catching up40,000,0008,211,904 bytes');
+    expect(row).toContain('40,000,000, 8,211,904 bytes behind');
     expect(row).not.toContain('48,211,904');
     expect(say().text).toBe('Core node 3 is catching up. Both clusters have a leader and keep running.');
     expect(core().up).toBe(2);
@@ -298,30 +298,51 @@ describe('EnginesPage', () => {
     expect(say().text).toMatch(/^Core node 2 is starting\. /);
   });
 
-  it('a node without a version or a machine shows dashes; the machine line stays', () => {
+  it('a node without a version leaves its place empty, one without a machine a dash', () => {
     show(frame({ nodes: [node(1, 'leader', { version: null, machine: null })] }));
     const n = page().querySelector('[data-node="1"]')!;
-    expect(n.querySelector('[data-version]')!.textContent).toBe('–');
+    expect(n.querySelector('[data-version]')!.textContent).toBe('');
     expect(n.querySelector('[data-machine]')!.textContent).toBe('–');
   });
 
   it('marks the hash that differs', () => {
     show(frame({ nodes: [node(1, 'leader'), node(2, 'follower'), oddNode], snapshot: differs }));
-    const bad = [...page().querySelectorAll('[data-cluster=core] tbody td.text-bad')].map(t => t.textContent);
-    expect(bad).toEqual(['9990…0111']);
+    const bad = [...page().querySelectorAll('[data-cluster=core] [data-hash].text-bad')].map(t => t.textContent);
+    expect(bad).toEqual(['State hash 9990…0111']);
   });
 
   it('before the first frame: three rows of dashes in both clusters, no number', () => {
     const el = page('phone');
-    expect(el.querySelectorAll('tbody')).toHaveLength(6);
+    expect(el.querySelectorAll('[data-row]')).toHaveLength(6);
     expect(el.textContent).not.toMatch(/[0-9]/);
+    expect(el.querySelector('canvas')!.getAttribute('aria-label')).toContain('No reading now');
+  });
+
+  it('says the verdict as a title and the rest under it', () => {
+    show(frame({ nodes: [node(1, 'leader'), node(2, 'follower'), dead(3)] }));
+    const el = page();
+    expect(el.querySelector('[data-verdict]')!.textContent).toBe('Core node 3 is down');
+    expect(el.querySelector('[data-rest]')!.textContent).toBe('Both clusters have a leader and keep running.');
+  });
+
+  it('counts the lanes from the window, and gives every node of a larger cluster its place', () => {
+    const at = (size: 'base' | 'wide' | 'huge' | 'phone', width: number, height: number, nodes = 3) => lanesFor(size, width, height, nodes);
+    expect(at('base', 1376, 600).height).toBe(292);
+    expect(at('huge', 2494, 1287).height).toBe(505);
+    expect(at('huge', 3840, 4000).height).toBe(560);
+    expect(at('base', 1376, 600, 5).height).toBe(444);
+    for (const l of [at('base', 1376, 768), at('huge', 2494, 1287), at('phone', 375, 812), at('base', 900, 800, 5)]) {
+      expect(l.lane).toBeGreaterThan(40);
+      expect(l.top + l.pitch * 2 + l.offset + l.lane).toBeLessThan(l.height);
+    }
+    expect([at('phone', 375, 812).offset, at('base', 900, 800).offset]).toEqual([66, 66]);
   });
 
   it('a lost connection keeps the names of the nodes and nothing else', () => {
     show();
     const el = page('huge');
     act(() => engineStore.setLive(false));
-    expect(el.querySelector('[data-cluster=core] [data-node="1"]')!.textContent).toBe('Node 1––––––');
+    expect(el.querySelector('[data-cluster=core] [data-node="1"]')!.textContent).toBe('Node 1–State hash ––, – behind–');
     expect(el.textContent!.replace(/Node [123]/g, '')).not.toMatch(/[0-9]/);
     expect(el.querySelector('[data-small]')!.textContent).toBe('');
   });

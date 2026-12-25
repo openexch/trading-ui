@@ -17,6 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   with its way through the exchange as a few stops and its log positions. When
   its trades are known a light replays that way across the page. The page no
   longer says how long an answer took.
+- The Engines page draws every node's log as a tape that moves with the clock:
+  who led, who was away and caught up, and where the snapshots are, for the last
+  100 seconds. Between the clusters lights show orders going down and trades
+  coming back. The two-minute rate charts are gone.
 - A new trade page built around the order form: it is always on screen, says in
   a sentence what an order will do and then what became of it. Prices, recent
   trades, the chart, orders and balances stand around it in four layouts, from
