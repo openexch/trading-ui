@@ -139,7 +139,7 @@ const Row = memo(function Row({ row, market, size, open, baseUnit, quoteUnit, ca
   );
 });
 
-export function MyOrders({ size, signedIn, orders, onCancel, openOrderId }: MyOrdersProps) {
+export function MyOrders({ size, signedIn, orders, onCancel, openOrderId, onDownloadAvailability }: MyOrdersProps) {
   // Rows look their market up, so they are drawn again when the list lands.
   const { markets } = useMarketList();
   const seen = useSeenOrders();
@@ -168,6 +168,9 @@ export function MyOrders({ size, signedIn, orders, onCancel, openOrderId }: MyOr
     () => (signedIn ? orderRows({ working: orders, seen, history, fills, gone }) : []),
     [signedIn, orders, seen, history, fills, gone],
   );
+  useEffect(() => {
+    onDownloadAvailability?.(signedIn && (history.length > 0 || hasMore));
+  }, [signedIn, history.length, hasMore, onDownloadAvailability]);
   const base = useMemo(() => shared(rows, m => m.baseAsset), [rows, markets]);
   const quote = useMemo(() => shared(rows, m => m.quoteAsset), [rows, markets]);
 
