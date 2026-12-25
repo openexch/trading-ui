@@ -16,7 +16,7 @@ export async function collectFinishedOrders(stillCurrent: () => boolean) {
   let cursor: string | null = null;
   do {
     if (!stillCurrent()) throw new Error('Account changed');
-    const page = await readHistoryPage<ApiOrder>('/orders/history', cursor);
+    const page: Awaited<ReturnType<typeof readHistoryPage<ApiOrder>>> = await readHistoryPage<ApiOrder>('/orders/history', cursor);
     if (!stillCurrent()) throw new Error('Account changed');
     for (const order of page.items) {
       if (!TERMINAL.has(order.status) || seen.has(order.orderId)) continue;
