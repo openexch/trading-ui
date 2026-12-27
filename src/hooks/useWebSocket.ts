@@ -4,6 +4,7 @@ import { EV, track } from '../analytics';
 import type { ConnectionStatus, WebSocketMessage } from '../types/market';
 import { MessageConflator } from '../utils/conflation';
 import { decodeMarketFrame } from '../api/marketFrames';
+import { useOpenings } from '../hours/hoursStore';
 import { watchSocket } from './socketWatch';
 import type { SocketWatch } from './socketWatch';
 
@@ -291,6 +292,21 @@ export function useWebSocket({ marketId, onMessage, onReconnecting, onWoke, onBo
     };
   }, [connect, disconnect]);
 
+  const reconnectNow = useCallback(() => {
+    reconnectAttemptRef.current = 0;
+    if (reconnectTimeoutRef.current) {
+      clearTimeout(reconnectTimeoutRef.current);
+      reconnectTimeoutRef.current = null;
+    }
+    connect();
+  }, [connect]);
+
+  // The exchange has opened: do not wait for the next try.
+  const openings = useOpenings();
+  useEffect(() => {
+    if (openings > 0) reconnectNow();
+  }, [openings, reconnectNow]);
+
   // Returning to a background tab: the browser may have frozen us, and the
   // gateway conflates or kicks stalled clients (match#37) — whatever is on
   // screen can be stale or partially resynced. On becoming visible, either
@@ -305,17 +321,12 @@ export function useWebSocket({ marketId, onMessage, onReconnecting, onWoke, onBo
         askAfterWaking(ws);
       } else if (ws?.readyState !== WebSocket.CONNECTING) {
         console.log('[WS] Tab visible with dead socket - reconnecting now');
-        reconnectAttemptRef.current = 0;
-        if (reconnectTimeoutRef.current) {
-          clearTimeout(reconnectTimeoutRef.current);
-          reconnectTimeoutRef.current = null;
-        }
-        connect();
+        reconnectNow();
       }
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [connect, askAfterWaking]);
+  }, [reconnectNow, askAfterWaking]);
 
   // requestRefresh lets consumers self-heal (e.g. the book rendering thin
   // for several seconds) by pulling a fresh snapshot.

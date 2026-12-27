@@ -25,6 +25,8 @@ jobs:
           VITE_ORDER_API_URL: ${{ vars.VITE_ORDER_API_URL }}
           VITE_STREAM_WS_URL: ${{ vars.VITE_STREAM_WS_URL }}
           VITE_MARKET_WS_URL: ${{ vars.VITE_MARKET_WS_URL }}
+          # Optional: says when the exchange is closed for a planned time.
+          VITE_EXCHANGE_STATUS_URL: ${{ vars.VITE_EXCHANGE_STATUS_URL }}
           # PostHog's project key is write-only and ships in the client bundle
           # by design, so it is a build-time variable. Unset (a fork, a local
           # build) means posthog-js is not in the bundle at all.

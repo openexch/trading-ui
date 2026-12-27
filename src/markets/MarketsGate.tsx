@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTrouble } from '../hours/hoursStore';
 import type { Market } from '../types/market';
 import { getMarkets, loadMarkets, useMarketList } from './marketStore';
 
@@ -7,7 +8,8 @@ const RETRY_MS = 3000;
 const TIMEOUT_MS = 10000;
 
 // Only the public market list is retried. Trading controls need a real market.
-export function MarketsGate({ children }: { children: (markets: Market[]) => ReactNode }) {
+/** `closed`: what stands here instead while the exchange is known to be closed. */
+export function MarketsGate({ closed, children }: { closed?: ReactNode; children: (markets: Market[]) => ReactNode }) {
   const { markets } = useMarketList();
   const [problem, setProblem] = useState<'empty' | 'unavailable' | null>(null);
   const [checking, setChecking] = useState(true);
@@ -43,7 +45,10 @@ export function MarketsGate({ children }: { children: (markets: Market[]) => Rea
     };
   }, [markets.length]);
 
+  useTrouble(!markets.length && problem === 'unavailable');
+
   if (markets.length) return children(markets);
+  if (closed) return closed;
   return (
     <section className="mx-auto w-full max-w-sm px-6 pt-[18dvh]">
       <div role="status">

@@ -9,6 +9,7 @@ import type { ElectionEvent, EngineStatus } from '../ledger/engine';
 import { notifyFillsGap } from './fillsGap';
 import { admissionStore, parseAdmission } from './useAdmission';
 import type { AdmissionFrame } from './useAdmission';
+import { useOpenings } from '../hours/hoursStore';
 import { watchSocket } from './socketWatch';
 import type { SocketWatch } from './socketWatch';
 
@@ -383,6 +384,12 @@ export function useUserStream({
     reconnectAttemptRef.current = 0;
     connect();
   }, [clearTimers, connect]);
+
+  // The exchange has opened: do not wait for the next try.
+  const openings = useOpenings();
+  useEffect(() => {
+    if (openings > 0 && tokenRef.current && wsRef.current?.readyState !== WebSocket.OPEN) forceReconnect();
+  }, [openings, forceReconnect]);
 
   return { status, forceReconnect };
 }

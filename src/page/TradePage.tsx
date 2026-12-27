@@ -14,16 +14,20 @@
  * The form is one element in one place of the tree for all of them, so what
  * somebody typed survives a tab, a rotated phone and a resized window.
  */
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { EV, track, updateContext } from '../analytics';
+import { isAway, useHours, useTrouble } from '../hours/hoursStore';
+import { NightScreen } from '../hours/NightScreen';
 import { useAdmission } from '../hooks/useAdmission';
 import { MyBalance } from '../orders/MyBalance';
 import { MyOrders } from '../orders/MyOrders';
 import { ownPrices } from '../orders/onBook';
 import { useOwnTrades } from '../orders/progress';
 import { OrderForm } from '../orderform/OrderForm';
+import { getFormState, subscribeForm } from '../trading/orderStore';
 import type { Market } from '../types/market';
+import { opensText } from '../words/hours';
 import { ChartCard } from './ChartCard';
 import { amountDecimals } from './format';
 import { columnHeight, formColumn, levelRows, tradeRows } from './layout';
@@ -88,8 +92,19 @@ export function TradePage({ window: win, markets, signedIn, orderFeed, tab, onTa
   const ownInBook = useMemo(() => ownPrices(orderFeed.orders, market.id), [orderFeed.orders, market.id]);
   const [marks, setMarks] = useState<OrderMarks | null>(null);
 
-  const block = useMemo<OrderBlock | null>(
-    () => feed.block ?? (cause !== null ? { kind: 'halted', cause, brief } : null), [feed.block, cause, brief]);
+  const hours = useHours();
+  const noPrices = feed.block?.kind === 'offline' && !feed.block.brief;
+  // An open page stays while the exchange closes, until the prices stop.
+  const away = isAway(hours, noPrices);
+  const unanswered = useSyncExternalStore(subscribeForm, () => getFormState().sending?.phase === 'unknown');
+  useTrouble(noPrices || cause !== null || unanswered);
+  const closing = hours?.state === 'closing' ? hours : null;
+
+  const block = useMemo<OrderBlock | null>(() => {
+    if (feed.block && !(closing && feed.block.kind === 'offline' && feed.block.brief)) return feed.block;
+    if (closing) return { kind: 'halted', cause: 'night', brief: false, opens: opensText(closing, Date.now()) };
+    return cause !== null ? { kind: 'halted', cause, brief } : null;
+  }, [feed.block, closing, cause, brief]);
   const lastPrice = feed.stats !== null && feed.stats.lastPrice > 0 ? feed.stats.lastPrice : null;
 
   // Fixed by the first price of a market, so the amounts keep their digits
@@ -163,6 +178,9 @@ export function TradePage({ window: win, markets, signedIn, orderFeed, tab, onTa
   return (
     <>
       <h1 className="sr-only">Trade {market.symbol}</h1>
+      {away && <NightScreen hours={hours} window={win} />}
+      {/* Hidden, not removed: what somebody typed is still there in the morning. */}
+      <div hidden={away} className="contents">
       {!headed && marketRow}
       <div
         className={phone ? 'min-h-0 flex-1 overflow-y-auto bg-surface'
@@ -281,6 +299,7 @@ export function TradePage({ window: win, markets, signedIn, orderFeed, tab, onTa
           ))}
         </nav>
       )}
+      </div>
     </>
   );
 }

@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- When the exchange is closed for a planned time the page says until when, on your
+  clock too, and shows the steps while it closes and opens. Off unless
+  `VITE_EXCHANGE_STATUS_URL` is set.
+
 ### Changed
 - The page is dark and moves with the market: the last price is large and its
   digits roll, a price lights up when a trade hits it, new trades slide in with

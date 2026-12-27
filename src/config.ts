@@ -11,6 +11,10 @@ export const API_BASE: string = import.meta.env.VITE_ORDER_API_URL || '';
  *  `/ws/v2` (dev and preview: the Vite proxy forwards it). */
 export const STREAM_WS_URL: string = import.meta.env.VITE_STREAM_WS_URL || '';
 
+/** A public address that says whether the exchange is closed for a planned
+ *  time (VITE_EXCHANGE_STATUS_URL, the whole URL). Empty: nothing is asked. */
+export const STATUS_URL: string = import.meta.env.VITE_EXCHANGE_STATUS_URL || '';
+
 /** The coordinated stack release version (one version across all four
  *  repos; bumped manually at release time, like the website's site.ts). */
 export const STACK_VERSION = 'v0.5.0-beta';

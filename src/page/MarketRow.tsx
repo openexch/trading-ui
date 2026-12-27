@@ -167,6 +167,9 @@ function Sentence({ phone, block, notice, onCloseNotice }: {
       </span>
     );
   }
-  if (block?.kind === 'halted' && !block.brief) return <span className={MARK}>{HALTED[block.cause].head}</span>;
+  if (block?.kind === 'halted' && !block.brief) {
+    const { head } = HALTED[block.cause];
+    return <span className={MARK}>{block.opens && !phone ? `${head}. ${block.opens}` : head}</span>;
+  }
   return <span className="truncate text-secondary">{phone ? 'Demo. The money is not real.' : 'Demo exchange. The money is not real.'}</span>;
 }

@@ -100,7 +100,8 @@ Buy and Sell button does that, once per press.
   price, to the trade and to the balance. It is a replay of about two seconds,
   and the panel says that it is slower than it happened. A place that is not in
   sight is left out. No word, number or button waits for it.
-- Only transform and opacity move. A new animation takes the place of the one
+- Only transform and opacity move, but for the light that runs along the arc of
+  the night screen. A new animation takes the place of the one
   that runs on the same element, so a burst never queues them.
 - With less motion asked for nothing moves, and on the phone there is no light.
 
@@ -114,6 +115,13 @@ Buy and Sell button does that, once per press.
   is closed, or it is checking itself. A check of less than a second closes the
   button without a word. Cancelling stays open. A reason the page does not know
   reads as a pause; no code of the exchange is ever shown.
+- **The exchange is closed for the night.** An open page closes the form at once
+  and says so in the market row, and stays until the prices stop. Then, or when
+  the page is opened during the night, the night screen stands in its place: the
+  opening time on the exchange's clock and the reader's, and an arc over the
+  horizon with a point where the night is now. While the exchange closes and
+  opens, its four steps stand on the arc. Every time comes from the exchange;
+  without one there is no arc. An answer never covers an exchange that works.
 - **An order is refused after it was accepted.** The matching engine decides
   after the core. The form says so for the order it follows. Any other
   refusal, or one that arrives while the form is out of sight, becomes a

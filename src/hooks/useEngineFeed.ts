@@ -25,6 +25,7 @@
 import { useEffect, useState } from 'react';
 import { parseElectionFrame, parseEngineFrame } from '../ledger/engine';
 import type { ElectionEvent, EngineStatus } from '../ledger/engine';
+import { useOpenings } from '../hours/hoursStore';
 import { admissionStore } from './useAdmission';
 import { userStreamUrl } from './useUserStream';
 
@@ -220,6 +221,8 @@ export function useEngineFeed(
   onElection: (event: ElectionEvent) => void,
 ): EngineFeedStatus {
   const [status, setStatus] = useState<EngineFeedStatus>('off');
+  // A new start when the exchange opens: while it was closed the feed gave up.
+  const openings = useOpenings();
   useEffect(() => {
     if (!enabled) {
       setStatus('off');
@@ -238,6 +241,6 @@ export function useEngineFeed(
       feed.stop();
       setStatus('off');
     };
-  }, [enabled, onEngine, onElection]);
+  }, [enabled, onEngine, onElection, openings]);
   return status;
 }

@@ -68,3 +68,13 @@ it('aborts a stalled read and stops checking after unmount', async () => {
   await tick(30000);
   expect(fetchList).toHaveBeenCalledTimes(2);
 });
+
+it('shows what is given for a closed exchange, and comes back by itself', async () => {
+  fetchList.mockRejectedValueOnce(new Error('off')).mockResolvedValueOnce(success());
+  render(<MarketsGate closed={<p>Closed until 06:00</p>}>{list => <p>{list[0].symbol}</p>}</MarketsGate>);
+  await tick();
+  expect(screen.getByText('Closed until 06:00')).toBeTruthy();
+  expect(screen.queryByText('Markets unavailable')).toBeNull();
+  await tick(3000);
+  expect(screen.getByText('BTC-USD')).toBeTruthy();
+});
