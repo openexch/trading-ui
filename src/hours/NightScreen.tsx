@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import type { PageWindow } from '../page/usePageSize';
 import { hoursWords, STEPS, twoClocks } from '../words/hours';
 import type { ExchangeHours } from './hoursStore';
-import { arcFor, arcPath, heightAt, inner } from './nightArc';
+import { arcFor, arcPath, heightAt, inner, labelAt } from './nightArc';
 import type { Arc } from './nightArc';
 
 /** The page's top bar. */
@@ -121,8 +121,9 @@ function Night({ arc, phone, width, now, zone, from, to, at }: {
   const [closed, opens, here] = [from, to, now].map(ms => twoClocks(ms, zone, now));
   const under = (word: string, yours: string | null) => (phone || yours === null ? word : `${word}, ${yours} for you`);
   const passed = arcPath(arc, 0, at);
-  // Its label stays on the screen, whatever the time.
-  const labelX = Math.min(width - 76, Math.max(76, x));
+  const words = here.city === null ? here.time : `${here.time} in ${here.city}`;
+  // Four pixels a letter are half its width, with some room.
+  const label = labelAt(arc, x, words.length * 4, width);
   return (
     <>
       <path d={arcPath(arc)} fill="none" stroke="var(--color-edge)" strokeWidth="2" strokeDasharray="2 7" strokeLinecap="round" />
@@ -134,7 +135,7 @@ function Night({ arc, phone, width, now, zone, from, to, at }: {
       )}
       <circle cx={x} cy={y} r="8" fill="var(--color-beam)" className="origin-center animate-pulse-dot opacity-0 [transform-box:fill-box]" />
       <circle data-now cx={x} cy={y} r="8" fill="var(--color-ink)" />
-      <Label x={labelX} y={y - 22}>{here.city === null ? here.time : `${here.time} in ${here.city}`}</Label>
+      <Label x={label.x} y={label.y}>{words}</Label>
       <Label x={left} y={arc.base + 28} big>{closed.time}</Label>
       <Label x={left} y={arc.base + 48} dim>{under('Closed', closed.yours)}</Label>
       <Label x={right} y={arc.base + 28} big>{opens.time}</Label>

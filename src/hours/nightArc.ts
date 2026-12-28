@@ -37,4 +37,13 @@ export function arcPath(a: Arc, from = 0, to = 1, lift = 0): string {
   return `M${point(from)}A${r} ${r} 0 0 1 ${point(to)}`;
 }
 
+/** Where the words over the point at `x` stand: further out than the point, and
+ *  over the highest part of the arc under them, so that they never cross it. */
+export function labelAt(a: Arc, x: number, halfWidth: number, width: number): { x: number; y: number } {
+  const edge = halfWidth + 8;
+  const at = Math.min(width - edge, Math.max(edge, x + (halfWidth * (x - a.cx)) / a.half));
+  const highest = Math.min(at + halfWidth, Math.max(at - halfWidth, a.cx));
+  return { x: at, y: a.base - heightAt(a, highest) - 20 };
+}
+
 export const inner = (a: Arc, scale: number): Arc => ({ ...a, half: a.half * scale, rise: a.rise * scale });

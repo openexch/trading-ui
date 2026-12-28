@@ -6,7 +6,7 @@ import { hoursWords, inWords, opensText } from '../words/hours';
 import { parseHours } from './hoursStore';
 import type { ExchangeHours } from './hoursStore';
 import { NightScreen } from './NightScreen';
-import { arcFor, heightAt } from './nightArc';
+import { arcFor, heightAt, labelAt } from './nightArc';
 
 const NOW = Date.parse('2026-12-27T23:14:00Z');
 const hours = (state: string, more: object = {}) => parseHours(
@@ -47,6 +47,18 @@ it.each([[375, 812], [1024, 640], [1540, 860], [2560, 1300]])('keeps the arc in 
   expect(heightAt(arc, arc.cx)).toBeCloseTo(arc.rise);
   expect(heightAt(arc, arc.cx - arc.half)).toBeCloseTo(0);
   expect(arc.base - arc.rise).toBeGreaterThan(150);
+});
+
+it.each([[375, 812], [1100, 720], [1920, 980], [2560, 1300]])('keeps the words over the point clear of the arc at %i x %i', (width, height) => {
+  const arc = arcFor(width < 768, width, height - 56);
+  for (const half of [20, 56, 90]) {
+    for (let p = 0; p <= 1; p += 0.05) {
+      const at = labelAt(arc, arc.cx - arc.half + 2 * arc.half * p, half, width);
+      expect(at.x - half).toBeGreaterThanOrEqual(0);
+      expect(at.x + half).toBeLessThanOrEqual(width);
+      for (let x = at.x - half; x <= at.x + half; x += 4) expect(arc.base - heightAt(arc, x) - at.y).toBeGreaterThan(15);
+    }
+  }
 });
 
 it('draws now on the arc, the steps while it opens, and no arc without a time', () => {
