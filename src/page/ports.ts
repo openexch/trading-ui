@@ -10,9 +10,10 @@ export type PageSize = 'phone' | 'base' | 'wide' | 'huge';
 
 /** Why new orders are closed, or null. Cancelling stays open in both.
  *  `brief`: closed for less than a second, for example while a book is read
- *  again. No order goes out, but the words on the page do not change yet. */
+ *  again. No order goes out, but the words on the page do not change yet.
+ *  `night`: it closes for a planned time; `opens` says until when, if known. */
 export type OrderBlock =
-  | { kind: 'halted'; cause: HaltCause; brief: boolean }
+  | { kind: 'halted'; cause: HaltCause | 'night'; brief: boolean; opens?: string }
   /** `sinceMs`: browser time of the last market frame, null when none came. */
   | { kind: 'offline'; sinceMs: number | null; brief: boolean };
 

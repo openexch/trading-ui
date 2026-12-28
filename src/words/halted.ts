@@ -14,7 +14,7 @@ export interface HaltedWords {
 const KEPT = 'What you typed stays here.';
 const CANCEL = 'You can still cancel open orders.';
 
-export const HALTED: Readonly<Record<HaltCause, HaltedWords>> = {
+export const HALTED: Readonly<Record<HaltCause | 'night', HaltedWords>> = {
   paused: {
     head: 'Trading is paused on this market',
     sentence: `New orders are closed until trading starts again. ${KEPT}`,
@@ -32,6 +32,12 @@ export const HALTED: Readonly<Record<HaltCause, HaltedWords>> = {
     sentence: `New orders are closed until the exchange opens again. ${KEPT}`,
     note: `The exchange is closed right now. ${CANCEL}`,
     button: 'The exchange is closed',
+  },
+  night: {
+    head: 'Closing for the night',
+    sentence: `New orders are closed until the exchange opens again. ${KEPT}`,
+    note: 'The exchange is closing for the night. Your open orders stay.',
+    button: 'Closing for the night',
   },
   checking: {
     head: 'The exchange is checking itself',

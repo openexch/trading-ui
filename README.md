@@ -62,9 +62,28 @@ Build variables (unset means same origin, through the proxies above):
 | `VITE_STREAM_WS_URL` | the full `/ws/v2` URL of the user stream; never derived from the REST origin |
 | `VITE_MARKET_WS_URL` | origin of the market-data service (`/ws`); the `/api/candles` base is derived from it |
 
+| `VITE_EXCHANGE_STATUS_URL` | optional: a public address that says when the exchange is closed for a planned time (see below) |
+
 The gateway and the market-data service must list the UI's origin in
 `GATEWAY_CORS_ORIGINS` and `MD_CORS_ORIGINS`. The market list (symbols, assets,
 ticks, price ranges) comes from `GET /api/v2/markets`.
+
+### Closed hours
+
+An exchange whose servers are off cannot say that it is closed. With
+`VITE_EXCHANGE_STATUS_URL` set, the page asks that address (`GET`, no
+credentials) when it loads and when something is wrong, and shows a night screen
+while the exchange is closed. The answer has five fields; all but `state` may be
+`null`:
+
+```json
+{"state":"closed","since":"2026-12-27T21:00:00Z","opensAt":"2026-12-28T03:00:00Z","zone":"Europe/Istanbul","step":null}
+```
+
+`state` is `open`, `closing`, `closed`, `opening` or `late` (closed, and the
+opening time is not known). `since` is the moment trading stopped. `step` is the
+step from 1 to 4 that runs while it closes or opens. The address must allow the
+page's origin. Any other answer, or none, changes nothing on the page.
 
 ## Project Structure
 
