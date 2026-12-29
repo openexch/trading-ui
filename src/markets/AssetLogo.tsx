@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+import { ASSET_LOGOS } from './assetLogos';
+
 /** An asset's logo beside its name (public/currencies, source and licence in
  *  the README there). One without a logo has its first letter in a badge of
  *  the same size. The written name is always beside it, so a screen reader
  *  does not hear it. */
-const LOGOS: ReadonlySet<string> = new Set(['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'USDT', 'USDC']);
 const SIGNS: Readonly<Record<string, string>> = { USD: '$', EUR: '€', GBP: '£', TRY: '₺', JPY: '¥' };
 
 export function AssetLogo({ code, size = 18 }: { code: string; size?: number }) {
-  if (LOGOS.has(code)) {
+  if (ASSET_LOGOS.has(code)) {
     return <img src={`/currencies/${code.toLowerCase()}.svg`} width={size} height={size} alt="" className="flex-none rounded-full ring-1 ring-edge" />;
   }
   return (
