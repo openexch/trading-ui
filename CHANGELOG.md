@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- 1022 assets show their logo, up from seven. The files are served with the page;
+  sources and licences are in `public/currencies/README.md`. Any other asset
+  shows its first letter as before.
 - When the exchange is closed for a planned time the page says until when, on your
   clock too, and shows the steps while it closes and opens. Off unless
   `VITE_EXCHANGE_STATUS_URL` is set.
