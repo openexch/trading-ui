@@ -49,13 +49,20 @@ export function inWords(ms: number): string {
 }
 
 export interface HoursWords {
+  /** Over the head, only while the exchange itself says that it keeps to its hours. */
+  planned: string | null;
   head: string;
-  /** Up to two lines under it. */
+  /** Up to two lines under it. The second one may change with every minute. */
   lines: readonly string[];
+  /** What closing hours are, for somebody who sees them for the first time. */
+  about: string | null;
   foot: string | null;
 }
 
+const PLANNED = 'Planned closing';
+const ABOUT = 'Opening hours are built into Open Exchange';
 const KEPT = 'Your open orders stay.';
+const HOW = `The exchange saves its records, switches its servers off and starts again at the set time. ${KEPT}`;
 
 /** `own`: the reader's time zone; left out it is the browser's. */
 export function hoursWords(h: ExchangeHours, nowMs: number, own?: string): HoursWords {
@@ -65,28 +72,34 @@ export function hoursWords(h: ExchangeHours, nowMs: number, own?: string): Hours
       const since = h.sinceMs === null ? null : twoClocks(h.sinceMs, h.zone, nowMs, own);
       const lower = (t: TwoClocks) => (t.city === null ? 'your time' : t.whose);
       return {
+        planned: PLANNED,
         head: 'Closing for the night',
         lines: [
           since ? `No new orders since ${since.time} ${lower(since)}.` : 'No new orders are taken.',
           ...(opens ? [`Opens at ${opens.time} ${lower(opens)}${opens.yours ? `, ${opens.yours} where you are` : ''}.`] : []),
         ],
+        about: null,
         foot: null,
       };
     }
     case 'closed': {
       if (opens === null) break;
-      const left = inWords(h.opensAtMs! - nowMs);
       return {
+        planned: PLANNED,
         head: `Closed until ${opens.time}`,
-        lines: [`${opens.whose}.`, opens.yours ? `That is ${opens.yours} where you are, ${left}.` : `That is ${left}.`],
-        foot: KEPT,
+        lines: [
+          `${opens.whose}${opens.yours ? `, ${opens.yours} where you are` : ''}.`,
+          `Opens ${inWords(h.opensAtMs! - nowMs)}`,
+        ],
+        about: ABOUT,
+        foot: HOW,
       };
     }
     case 'opening':
-      return h.step === 5 ? { head: 'Open', lines: ['Trading starts now.'], foot: null }
-        : { head: 'Opening now', lines: ['Trading starts after the fourth step.'], foot: null };
+      return h.step === 5 ? { planned: null, head: 'Open', lines: ['Trading starts now.'], about: null, foot: null }
+        : { planned: null, head: 'Opening now', lines: ['Trading starts after the fourth step.'], about: null, foot: null };
   }
-  return { head: 'Closed', lines: ['The opening time is not known yet.'], foot: KEPT };
+  return { planned: null, head: 'Closed', lines: ['The opening time is not known yet.'], about: null, foot: KEPT };
 }
 
 /** The end of the market row's sentence while it closes. */

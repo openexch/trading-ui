@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ASK_EVERY_MS, createHoursStore, isAway, OPENED_SHOWN_MS, parseHours } from './hoursStore';
+import { ASK_EVERY_MS, createHoursStore, isAway, OPENED_SHOWN_MS, parseHours, STARTING_MS } from './hoursStore';
 import type { ExchangeHours } from './hoursStore';
 
 const URL = 'https://status.example/x';
@@ -70,13 +70,24 @@ it('keeps what it knew over one missed answer, and forgets it after two', async 
   expect(store.get()).toBeNull();
 });
 
-it('does not know the opening time any more once it has passed', async () => {
-  ask.mockResolvedValue(parseHours(answer('closed', { opensAt: '2026-12-27T23:14:20Z' })));
+it('is about to open right at the opening time, and does not know it any more two minutes later', async () => {
+  const late = answer('late', { opensAt: null });
+  says(answer('closed', { opensAt: '2026-12-27T23:14:20Z' }), answer('closed', { opensAt: '2026-12-27T23:14:20Z' }));
+  ask.mockResolvedValue(parseHours(late));
   const store = start();
   await tick(ASK_EVERY_MS);
   expect(store.get()?.state).toBe('closed');
   await tick(ASK_EVERY_MS);
+  expect(store.get()).toMatchObject({ state: 'opening', opensAtMs: null, step: null });
+  await tick(STARTING_MS);
   expect(store.get()).toMatchObject({ state: 'late', opensAtMs: null });
+});
+
+it('never says that it opens when no opening time was planned', async () => {
+  says(answer('closing', { step: 1 }), answer('late', { opensAt: null }));
+  const store = start();
+  await tick(ASK_EVERY_MS);
+  expect(store.get()?.state).toBe('late');
 });
 
 it('shows all steps done for a moment, and tells the feeds at once', async () => {

@@ -81,7 +81,8 @@ while the exchange is closed. The answer has five fields; all but `state` may be
 ```
 
 `state` is `open`, `closing`, `closed`, `opening` or `late` (closed, and the
-opening time is not known). `since` is the moment trading stopped. `step` is the
+opening time is not known). For two minutes after a planned `opensAt` the page takes
+`late` as the start of the opening. `since` is the moment trading stopped. `step` is the
 step from 1 to 4 that runs while it closes or opens. The address must allow the
 page's origin. Any other answer, or none, changes nothing on the page.
 

@@ -117,11 +117,14 @@ Buy and Sell button does that, once per press.
   reads as a pause; no code of the exchange is ever shown.
 - **The exchange is closed for the night.** An open page closes the form at once
   and says so in the market row, and stays until the prices stop. Then, or when
-  the page is opened during the night, the night screen stands in its place: the
-  opening time on the exchange's clock and the reader's, and an arc over the
+  the page is opened during the night, the night screen stands in its place: that
+  the closing is planned, the opening time on the exchange's clock and the
+  reader's, how long it still takes, a sentence on what closing hours are, and an arc over the
   horizon with a point where the night is now. While the exchange closes and
   opens, its four steps stand on the arc. Every time comes from the exchange;
-  without one there is no arc. An answer never covers an exchange that works.
+  without one there is no arc. An answer never covers an exchange that works. A fault is never called planned:
+  without an answer, or with "open", the page says that the markets are
+  unavailable, and a late opening is only "Closed".
 - **An order is refused after it was accepted.** The matching engine decides
   after the core. The form says so for the order it follows. Any other
   refusal, or one that arrives while the form is out of sight, becomes a
