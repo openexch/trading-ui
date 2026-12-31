@@ -67,10 +67,16 @@ export function parseHours(raw: unknown): ExchangeHours | null {
   };
 }
 
-/** Closed past its opening time: when it opens is not known any more. */
-function onTime(h: ExchangeHours | null): ExchangeHours | null {
-  if (h?.state !== 'closed' || h.opensAtMs === null || Date.now() < h.opensAtMs) return h;
-  return { ...h, state: 'late', opensAtMs: null, step: null };
+/** Right at the opening time the exchange may not have begun its first step yet. */
+export const STARTING_MS = 120_000;
+
+/** Closed past its opening time `due`: for a moment it is about to open, after
+ *  that when it opens is not known any more. */
+function onTime(h: ExchangeHours | null, due: number | null): ExchangeHours | null {
+  const now = Date.now();
+  if (h === null || (h.state !== 'late' && !(h.state === 'closed' && h.opensAtMs !== null && now >= h.opensAtMs))) return h;
+  const starting = due !== null && now >= due && now < due + STARTING_MS;
+  return { ...h, state: starting ? 'opening' : 'late', opensAtMs: null, step: null };
 }
 
 const same = (a: ExchangeHours | null, b: ExchangeHours | null) =>
@@ -98,6 +104,8 @@ export interface HoursStore {
 export function createHoursStore(url: string, ask: (url: string) => Promise<ExchangeHours | null> = read): HoursStore {
   const listeners = new Set<() => void>();
   let hours: ExchangeHours | null = null;
+  /** The opening time of the last answer that was closed for a planned time. */
+  let due: number | null = null;
   let openings = 0;
   let troubles = 0;
   let misses = 0;
@@ -115,11 +123,13 @@ export function createHoursStore(url: string, ask: (url: string) => Promise<Exch
   const take = (answer: ExchangeHours | null) => {
     if (answer === null) {
       misses += 1;
-      set(misses > MISSES_KEPT ? null : onTime(hours));
+      set(misses > MISSES_KEPT ? null : onTime(hours, due));
       return;
     }
     misses = 0;
-    const next = onTime(answer);
+    if (answer.state === 'closed') due = answer.opensAtMs;
+    else if (answer.state !== 'late') due = null;
+    const next = onTime(answer, due);
     if (next?.state === 'open') {
       if (hours === null || hours.state === 'open') set(next);
       else if (finish === undefined) {

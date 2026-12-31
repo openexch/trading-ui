@@ -23,22 +23,32 @@ afterEach(() => {
 it('says every time on both clocks, and leaves out what is not known', () => {
   const words = (h: ExchangeHours, own = 'Europe/London') => {
     const w = hoursWords(h, NOW, own);
-    return [w.head, ...w.lines, w.foot];
+    return [w.head, ...w.lines];
   };
   expect(words(hours('closed'))).toEqual(
-    ['Closed until 06:00', 'Istanbul time.', 'That is 03:00 where you are, in 3 h 46 min.', 'Your open orders stay.']);
-  expect(words(hours('closed'), 'Europe/Istanbul')[2]).toBe('That is in 3 h 46 min.');
+    ['Closed until 06:00', 'Istanbul time, 03:00 where you are.', 'Opens in 3 h 46 min']);
+  expect(words(hours('closed'), 'Europe/Istanbul')[1]).toBe('Istanbul time.');
   expect(words(hours('closed', { zone: null })).slice(0, 2)).toEqual(['Closed until 03:00', 'Your time.']);
   expect(words(hours('closed', { opensAt: '2026-12-30T03:00:00Z' }))[0]).toBe('Closed until Wednesday 06:00');
   expect(words(hours('closing', { step: 2 }))).toEqual(['Closing for the night', 'No new orders since 00:00 Istanbul time.',
-    'Opens at 06:00 Istanbul time, 03:00 where you are.', null]);
-  expect(words(hours('closing', { since: null, opensAt: null }))).toEqual(['Closing for the night', 'No new orders are taken.', null]);
-  expect(words(hours('opening'))).toEqual(['Opening now', 'Trading starts after the fourth step.', null]);
+    'Opens at 06:00 Istanbul time, 03:00 where you are.']);
+  expect(words(hours('closing', { since: null, opensAt: null }))).toEqual(['Closing for the night', 'No new orders are taken.']);
+  expect(words(hours('opening'))).toEqual(['Opening now', 'Trading starts after the fourth step.']);
   for (const h of [hours('late'), hours('closed', { opensAt: null })]) {
-    expect(words(h)).toEqual(['Closed', 'The opening time is not known yet.', 'Your open orders stay.']);
+    expect(words(h)).toEqual(['Closed', 'The opening time is not known yet.']);
   }
   expect(opensText(hours('closing'), NOW)).toBe('Opens at 06:00 Istanbul time.');
   expect([30_000, 3_600_000, 90_000_000].map(inWords)).toEqual(['in a minute', 'in 1 h', 'in 1 d 1 h']);
+});
+
+it('calls a closing planned only while the exchange keeps to its hours', () => {
+  const said = (h: ExchangeHours) => {
+    const { planned, about } = hoursWords(h, NOW);
+    return [planned !== null, about !== null];
+  };
+  expect(said(hours('closing', { step: 2 }))).toEqual([true, false]);
+  expect(said(hours('closed'))).toEqual([true, true]);
+  for (const h of [hours('late'), hours('closed', { opensAt: null }), hours('opening', { step: 1 })]) expect(said(h)).toEqual([false, false]);
 });
 
 it.each([[375, 812], [1024, 640], [1540, 860], [2560, 1300]])('keeps the arc in the window at %i x %i', (width, height) => {

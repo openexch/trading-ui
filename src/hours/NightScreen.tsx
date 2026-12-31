@@ -32,7 +32,7 @@ export function NightScreen({ hours, window: win }: { hours: ExchangeHours; wind
   const phone = win.size === 'phone';
   const { width } = win;
   const height = Math.max(MIN_HEIGHT, win.height - TOP[phone ? 'phone' : 'large']);
-  const { head, lines, foot } = hoursWords(hours, now);
+  const { planned, head, lines, about, foot } = hoursWords(hours, now);
   const steps = STEPS[hours.state];
   const arc = arcFor(phone, width, height);
   const { sinceMs, opensAtMs } = hours;
@@ -48,17 +48,25 @@ export function NightScreen({ hours, window: win }: { hours: ExchangeHours; wind
       </svg>
       <div className={`relative px-4 ${phone ? 'pt-9' : 'pt-16'}`}>
         <div role="status">
+          {planned && <p className={`font-medium text-link ${phone ? 'mb-1 text-[15px] leading-6' : 'mb-1.5 text-[17px] leading-6'}`}>{planned}</p>}
           <h2 className={`font-semibold tracking-tight ${phone ? 'text-[36px] leading-10' : 'text-[clamp(44px,5.4vw,84px)] leading-[1.08]'}`}>{head}</h2>
           <p className={`text-secondary ${phone ? 'mt-2.5 text-[16px] leading-6' : 'mt-3.5 text-[18px] leading-7'}`}>{lines[0]}</p>
         </div>
-        <p className={`mt-0.5 font-medium ${phone ? 'text-[16px] leading-6' : 'text-[18px] leading-7'}`}>{lines[1]}</p>
+        <p className={hours.state === 'closed'
+          ? `mt-1.5 font-semibold ${phone ? 'text-[22px] leading-8' : 'text-[28px] leading-9'}`
+          : `mt-0.5 font-medium ${phone ? 'text-[16px] leading-6' : 'text-[18px] leading-7'}`}>{lines[1]}</p>
       </div>
       {steps && (
         <ol className="sr-only">
           {steps.map((name, i) => <li key={name}>{name}: {stateOf(i, hours.step)}</li>)}
         </ol>
       )}
-      {foot && <p className="absolute inset-x-4 bottom-6 text-[15px] leading-6 text-secondary">{foot}</p>}
+      {foot && (
+        <div className="absolute inset-x-0 mx-auto text-[15px] leading-6" style={{ top: arc.base + (phone ? 64 : 20), maxWidth: phone ? width - 32 : Math.min(680, width - 340) }}>
+          {about && <p className="font-medium">{about}</p>}
+          <p className="text-balance text-secondary">{foot}</p>
+        </div>
+      )}
     </section>
   );
 }

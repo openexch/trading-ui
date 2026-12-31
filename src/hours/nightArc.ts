@@ -14,11 +14,11 @@ export interface Arc {
 }
 
 /** What the words over the arc need. */
-const WORDS = { phone: 200, large: 290 } as const;
+const WORDS = { phone: 236, large: 330 } as const;
 
 export function arcFor(phone: boolean, width: number, height: number): Arc {
   const half = Math.min(width / 2 - (phone ? 34 : 90), 700);
-  const base = height - (phone ? 110 : 96);
+  const base = height - (phone ? 190 : 130);
   const room = base - WORDS[phone ? 'phone' : 'large'];
   return { cx: width / 2, base, half, rise: Math.max(40, Math.min(half * (phone ? 0.62 : 0.42), 260, room)) };
 }

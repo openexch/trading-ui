@@ -13,7 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   sources and licences are in `public/currencies/README.md`. Any other asset
   shows its first letter as before.
 - When the exchange is closed for a planned time the page says until when, on your
-  clock too, and shows the steps while it closes and opens. Off unless
+  clock too, and shows the steps while it closes and opens. It says that the
+  closing is planned, how long it still takes and what closing hours are. Off unless
   `VITE_EXCHANGE_STATUS_URL` is set.
 
 ### Changed
