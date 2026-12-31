@@ -94,6 +94,8 @@ async function read(url: string): Promise<ExchangeHours | null> {
 export interface HoursStore {
   /** Null while it is not known. */
   get: () => ExchangeHours | null;
+  /** Whether the first question is still without an answer. */
+  waiting: () => boolean;
   /** How often the exchange opened while this page was watching. */
   openings: () => number;
   subscribe: (listener: () => void) => () => void;
@@ -111,6 +113,7 @@ export function createHoursStore(url: string, ask: (url: string) => Promise<Exch
   let misses = 0;
   let asked = false;
   let asking = false;
+  let waiting = url !== '';
   let timer: ReturnType<typeof setTimeout> | undefined;
   let finish: ReturnType<typeof setTimeout> | undefined;
 
@@ -159,13 +162,18 @@ export function createHoursStore(url: string, ask: (url: string) => Promise<Exch
     clearTimeout(timer);
     void ask(url).then(answer => {
       asking = false;
+      const first = waiting;
+      waiting = false;
+      const before = hours;
       take(answer);
+      if (first && same(before, hours)) for (const l of [...listeners]) l();
       if (troubles > 0 || (hours !== null && hours.state !== 'open')) timer = setTimeout(refresh, ASK_EVERY_MS);
     });
   };
 
   return {
     get: () => hours,
+    waiting: () => waiting,
     openings: () => openings,
     subscribe: listener => {
       listeners.add(listener);
@@ -191,6 +199,11 @@ export const hoursStore = createHoursStore(STATUS_URL);
 
 export function useHours(store: HoursStore = hoursStore): ExchangeHours | null {
   return useSyncExternalStore(store.subscribe, store.get, store.get);
+}
+
+/** While true, a page must not call the exchange unavailable: it may be closed. */
+export function useHoursWaiting(store: HoursStore = hoursStore): boolean {
+  return useSyncExternalStore(store.subscribe, store.waiting, store.waiting);
 }
 
 /** Rises when the exchange opens: a feed that waits for its next try, or has

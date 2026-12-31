@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useTrouble } from '../hours/hoursStore';
+import { useHoursWaiting, useTrouble } from '../hours/hoursStore';
 import type { Market } from '../types/market';
 import { getMarkets, loadMarkets, useMarketList } from './marketStore';
 
@@ -11,7 +11,8 @@ const TIMEOUT_MS = 10000;
 /** `closed`: what stands here instead while the exchange is known to be closed. */
 export function MarketsGate({ closed, children }: { closed?: ReactNode; children: (markets: Market[]) => ReactNode }) {
   const { markets } = useMarketList();
-  const [problem, setProblem] = useState<'empty' | 'unavailable' | null>(null);
+  const waiting = useHoursWaiting();
+  const [failure, setProblem] = useState<'empty' | 'unavailable' | null>(null);
   const [checking, setChecking] = useState(true);
   const retry = useRef<() => void>(() => {});
   useEffect(() => {
@@ -45,7 +46,8 @@ export function MarketsGate({ closed, children }: { closed?: ReactNode; children
     };
   }, [markets.length]);
 
-  useTrouble(!markets.length && problem === 'unavailable');
+  useTrouble(!markets.length && failure === 'unavailable');
+  const problem = waiting ? null : failure;
 
   if (markets.length) return children(markets);
   if (closed) return closed;

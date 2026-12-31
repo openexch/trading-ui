@@ -83,6 +83,18 @@ it('is about to open right at the opening time, and does not know it any more tw
   expect(store.get()).toMatchObject({ state: 'late', opensAtMs: null });
 });
 
+it('waits for its first answer only, and tells when it is over also when there is none', async () => {
+  expect(createHoursStore('', ask).waiting()).toBe(false);
+  const store = createHoursStore(URL, ask);
+  const heard = vi.fn();
+  store.subscribe(heard);
+  expect(store.waiting()).toBe(true);
+  await tick();
+  expect(store.waiting()).toBe(false);
+  expect(store.get()).toBeNull();
+  expect(heard).toHaveBeenCalledTimes(1);
+});
+
 it('never says that it opens when no opening time was planned', async () => {
   says(answer('closing', { step: 1 }), answer('late', { opensAt: null }));
   const store = start();
