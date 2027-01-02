@@ -18,6 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `VITE_EXCHANGE_STATUS_URL` is set.
 
 ### Changed
+- The market list is ready for an exchange with hundreds of markets: a search
+  shows first the markets that start with the text, and with more than three
+  quote currencies the less common ones are in a menu.
 - The page is dark and moves with the market: the last price is large and its
   digits roll, a price lights up when a trade hits it, new trades slide in with
   a bar for their size, and the chart has a pulsing dot at the last price and
