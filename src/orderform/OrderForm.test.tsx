@@ -14,7 +14,7 @@ import { BOOK, BTC, DOGE } from '../trading/testMarket';
 import { OrderForm } from './OrderForm';
 
 const money = vi.hoisted(() => ({
-  value: { assets: [] as { asset: string; available: string; locked: string }[], status: 'ready', refresh: vi.fn(async () => {}) },
+  value: { assets: [] as { asset: string; available: string; locked: string }[], status: 'ready', orderMoved: vi.fn() },
 }));
 vi.mock('../hooks/useBalances', () => ({ useBalances: () => money.value }));
 

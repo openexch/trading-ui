@@ -22,6 +22,7 @@ import {
   appWithMarketSocket, calls, callsTo, chooseMarket, lastSocket, marketButton, renderApp, resetServer, routes, signIn,
 } from '../test/fakeServer';
 import type { MockWebSocket } from '../test/fakeServer';
+import { GATEWAY_MARKETS_BODY } from '../test/gatewayMarkets';
 import { apiError, apiOrder, bookSnapshotFrame } from '../test/wire';
 import { resetFormStore } from '../trading/orderStore';
 import type { ApiOrder } from '../types/market';
@@ -343,5 +344,72 @@ describe('the draft', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Trade' }));
     await marketButton('BTC-USD');
     expect(form().closest('[hidden]')).toBeNull();
+  });
+});
+
+describe('a market added while the page is open', () => {
+  const MARKETS = '/api/v2/markets';
+  /** From now on the gateway lists one market more. */
+  const addMarket = (id: string) => {
+    const [first] = GATEWAY_MARKETS_BODY.markets;
+    const added = { ...first, marketId: id, symbol: 'NEW-USD', baseAsset: 'NEW' };
+    routes.unshift({
+      match: c => c.url === MARKETS,
+      reply: { status: 200, body: { ...GATEWAY_MARKETS_BODY, markets: [...GATEWAY_MARKETS_BODY.markets, added] } },
+    });
+  };
+  const listed = () => document.querySelector('[data-market="NEW-USD"]');
+  const ticker = (marketId: number) => ({
+    marketId, lastPrice: '5', priceChange: '0', priceChangePercent: '0', high24h: '5', low24h: '5', volume24h: '1', timestamp: T,
+  });
+
+  /** On ETH-USD, not the first market, with an amount typed in. */
+  async function onEther() {
+    const { ws } = await openPage();
+    await chooseMarket('BTC-USD', 'ETH-USD');
+    ws.receive(book([3499], [3501], 6, 2));
+    await offered('3,501.0');
+    fireEvent.change(amountField(), { target: { value: '321' } });
+    return ws;
+  }
+  async function stillOnEther() {
+    fireEvent.click(await marketButton('ETH-USD'));
+    await waitFor(() => expect(listed()).toBeTruthy());
+    expect(amountField().value).toBe('321');
+    expect(chart.mounts).toBe(1);
+  }
+
+  it('the ticker frame names it: it is in the list, and the market, the form and the connection stay', async () => {
+    const ws = await onEther();
+    const before = calls.filter(c => c.url === MARKETS).length;
+    addMarket('41');
+    ws.receive({ type: 'TICKERS', tickers: [ticker(1), ticker(41)], timestamp: T });
+    await waitFor(() => expect(callsTo('GET', MARKETS)).toHaveLength(before + 1));
+    await stillOnEther();
+    expect(lastSocket('/ws')).toBe(ws);
+    expect(ws.readyState).toBe(1);
+    expect(ws.frames().filter(f => f.action === 'subscribe')).toHaveLength(2);
+  });
+
+  it('nothing named it: a reconnect of the market feed brings it', async () => {
+    const ws = await onEther();
+    addMarket('42');
+    ws.drop();
+    await waitFor(() => expect(lastSocket('/ws')).not.toBe(ws), { timeout: 3000 });
+    expect(callsTo('GET', MARKETS)).toHaveLength(0);
+    lastSocket('/ws').open();
+    await stillOnEther();
+    expect(lastSocket('/ws').frames()[0]).toEqual({ action: 'subscribe', marketId: 2 });
+  });
+
+  it('signed in, its gate frame names it, and the stream stays connected', async () => {
+    signInWithMoney();
+    await onEther();
+    const stream = lastSocket('/ws/v2');
+    stream.open();
+    addMarket('43');
+    stream.receive({ type: 'admission', marketId: '43', gate: 'OPEN', reasons: [], circuitBreaker: false });
+    await stillOnEther();
+    expect(lastSocket('/ws/v2')).toBe(stream);
   });
 });

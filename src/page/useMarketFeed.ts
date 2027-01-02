@@ -10,8 +10,8 @@
  *   into them until the new market's own history has arrived.
  * - A lost connection empties nothing. The page says how old its prices are,
  *   and each part is replaced when the new connection sends it.
- * - A version gap in the book, or a book that stays thin, asks for a fresh
- *   snapshot.
+ * - A version gap in the book asks for a fresh snapshot, again and again until
+ *   it comes. A thin book asks for nothing: the market is thin.
  * - No order is taken on prices that may be old: a connection that went
  *   silent, a gap in the book, or a page that slept blocks at once, until a
  *   current book has arrived.
@@ -23,15 +23,16 @@ import { useMarketTickers } from '../hooks/useMarketTickers';
 import { useOrderBook } from '../hooks/useOrderBook';
 import { useTrades } from '../hooks/useTrades';
 import { useWebSocket } from '../hooks/useWebSocket';
+import { noticeMarkets, refreshMarkets } from '../markets/marketStore';
 import type { CandleData, Market, WebSocketMessage } from '../types/market';
 import { foldLiveCandle, mergeLiveCandle, type ChartInterval } from '../utils/candles';
+import { startsOver } from '../utils/conflation';
 import type { OrderBlock } from './ports';
 
 /** 24 hours of 1 minute buckets; wider intervals come with their own history. */
 const MAX_LIVE_CANDLES = 1440;
 const HISTORY_LIMIT = 200;
-const THIN_BOOK_LEVELS = 18;
-const THIN_BOOK_MS = 5000;
+const BOOK_RETRY_MS = 5000;
 /** A shorter interruption closes the form without a word. */
 const BRIEF_MS = 1000;
 
@@ -103,7 +104,11 @@ export function useMarketFeed(market: Market) {
           trustBook();
           lastFrameRef.current = Date.now();
         }
-        if (message.stale && message.bids.length === 0 && message.asks.length === 0) return;
+        if (startsOver(message)) {
+          // The service starts over: the next book counts whatever its version.
+          awaitSnapshot();
+          return;
+        }
         // Last: a buffered change that does not follow this book closes the
         // form again.
         handleBookSnapshot(message);
@@ -126,6 +131,7 @@ export function useMarketFeed(market: Market) {
         return;
       case 'TICKERS':
         handleTickers(message);
+        noticeMarkets(message.tickers.map(t => t.marketId));
         return;
       case 'TICKER_STATS':
         handleTickerStats(message);
@@ -162,7 +168,7 @@ export function useMarketFeed(market: Market) {
         return;
     }
   }, [handleBookSnapshot, handleBookUpdate, handleBookDelta, handleTradesBatch, handleTrades,
-    handleTickers, handleTickerStats, setStats, distrustBook, trustBook]);
+    handleTickers, handleTickerStats, setStats, distrustBook, trustBook, awaitSnapshot]);
 
   // One read at a time decides: an answer for a chart the page has left is
   // dropped.
@@ -203,12 +209,16 @@ export function useMarketFeed(market: Market) {
   requestRefreshRef.current = requestRefresh;
 
   // Back after a gap: the minutes in between are missing from a wider chart.
-  // (The socket sends the 1m history again by itself.)
+  // (The socket sends the 1m history again by itself.) A market added in the
+  // gap may not be named until it trades, so the list is read again too.
   const wasConnected = useRef(false);
   useEffect(() => {
     if (status !== 'connected') return;
     const { marketId, interval: open } = wantRef.current;
-    if (wasConnected.current && open !== '1m') void loadCandles(marketId, open);
+    if (wasConnected.current) {
+      if (open !== '1m') void loadCandles(marketId, open);
+      void refreshMarkets();
+    }
     wasConnected.current = true;
   }, [status, loadCandles]);
 
@@ -223,21 +233,9 @@ export function useMarketFeed(market: Market) {
   // Ask again until a current book comes.
   useEffect(() => {
     if (status !== 'connected' || !awaitingBook) return;
-    const t = window.setInterval(requestRefresh, THIN_BOOK_MS);
+    const t = window.setInterval(requestRefresh, BOOK_RETRY_MS);
     return () => window.clearInterval(t);
   }, [status, awaitingBook, requestRefresh]);
-
-  // Self-heal a thin book: with delta-fed state, drops or seams can leave it
-  // short. A market that really is thin just confirms itself.
-  const bidDepth = orderBook.bids.length;
-  const askDepth = orderBook.asks.length;
-  useEffect(() => {
-    if (status !== 'connected') return;
-    if (bidDepth === 0 && askDepth === 0) return; // before the snapshot
-    if (bidDepth >= THIN_BOOK_LEVELS && askDepth >= THIN_BOOK_LEVELS) return;
-    const t = window.setTimeout(() => requestRefresh(), THIN_BOOK_MS);
-    return () => window.clearTimeout(t);
-  }, [status, bidDepth, askDepth, requestRefresh]);
 
   const changeInterval = useCallback((next: ChartInterval) => {
     if (next === wantRef.current.interval) return;

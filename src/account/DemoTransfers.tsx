@@ -20,7 +20,7 @@ export function useDemoTransferAssets() {
 }
 
 export function DemoTransfers({ session }: { session: Session }) {
-  const { status, refresh } = useBalances();
+  const { limitsKnown, refresh } = useBalances();
   const catalog = useMarketList();
   const eligible = useDemoTransferAssets();
   const [picked, setPicked] = useState<string | null>(null);
@@ -56,7 +56,7 @@ export function DemoTransfers({ session }: { session: Session }) {
     if (getSession() !== session) return;
     setMessage(result.message);
     setAmount('');
-    // The limit may have changed since the last poll. Refresh on refusals too.
+    // The limit may have changed since the last read. Read again on refusals too.
     await refresh();
     if (getSession() === session) setPending(false);
   };
@@ -110,7 +110,7 @@ export function DemoTransfers({ session }: { session: Session }) {
             </button>
           </div>
         </>
-      ) : status === 'ready' && !message && (
+      ) : limitsKnown && !message && (
         <p className="m-0 text-[14px] leading-5 text-secondary">Demo deposits and withdrawals are unavailable for this account.</p>
       )}
       <div className="min-h-10 text-[14px] leading-5">

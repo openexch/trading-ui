@@ -16,6 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   clock too, and shows the steps while it closes and opens. It says that the
   closing is planned, how long it still takes and what closing hours are. Off unless
   `VITE_EXCHANGE_STATUS_URL` is set.
+- A market added while the page is open appears in the market list without a
+  reload, when the exchange first names it or after a reconnect. The chosen
+  market, the open order form and the connections stay as they are.
 
 ### Changed
 - The market list is ready for an exchange with hundreds of markets: a search
@@ -35,6 +38,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   who led, who was away and caught up, and where the snapshots are, for the last
   100 seconds. Between the clusters lights show orders going down and trades
   coming back. The two-minute rate charts are gone.
+- Balances move the moment the user stream says so. They were read every five
+  seconds, and one failed read took them off the screen; now the last amounts
+  stay until both the stream and the gateway are out of reach.
+- The cost and average price of an order come with its fills, without a read of
+  the history.
 - A new trade page built around the order form: it is always on screen, says in
   a sentence what an order will do and then what became of it. Prices, recent
   trades, the chart, orders and balances stand around it in four layouts, from

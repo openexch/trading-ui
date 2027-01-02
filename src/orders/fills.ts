@@ -8,7 +8,7 @@
 import { moneyUnits } from '../api/decimal';
 import { ONE, unitsText } from '../trading/units';
 
-/** One row of GET /api/v2/fills. */
+/** One row of GET /api/v2/fills, or of a `fill` frame. */
 export interface FillWire {
   tradeId: string;
   orderId: string;

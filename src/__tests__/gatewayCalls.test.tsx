@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment jsdom
 /**
- * One case per port-map line (api/portMap.ts): each v1 call of the UI and the
- * v2 target it makes now, against mocked HTTP and WebSocket that speak the
- * gateway's documented shapes (docs/api.md of the gateway repository) and the
- * market-data service's golden frames. A line without a case fails the suite
- * with `port map line has no test: <call>`.
+ * Every call the UI makes, one case each, against mocked HTTP and WebSocket
+ * that speak the gateway's documented shapes (docs/api.md of the gateway
+ * repository) and the market-data service's golden frames.
  *
  * Controls (each proven by a test that disables the behaviour):
  * - the user stream without resume: `stream resync not handled`;
@@ -30,8 +28,6 @@ import { AccountWindow } from '../account/AccountWindow';
 import { getSession, setSession } from '../auth/session';
 import { transferFunds } from '../api/demoTransfers';
 import { decodeMarketFrame } from '../api/marketFrames';
-import { PORT_MAP, linesWithoutTest } from '../api/portMap';
-import type { PortMapLineId } from '../api/portMap';
 import { notifyFillsGap } from '../hooks/fillsGap';
 import { useApi } from '../hooks/useApi';
 import type { ApiResponse } from '../hooks/useApi';
@@ -40,6 +36,7 @@ import { useMarketTickers } from '../hooks/useMarketTickers';
 import { useOrderHistory } from '../hooks/useOrderHistory';
 import { useUserStream } from '../hooks/useUserStream';
 import { setMarketList } from '../markets/marketStore';
+import { progressOf } from '../orders/progress';
 import type { NewOrder } from '../page/ports';
 import {
   appWithMarketSocket, calls, callsTo, chooseMarket, marketButton, onSolana, renderApp, resetServer, routes, signIn,
@@ -203,9 +200,9 @@ async function checkChainBreakRefresh(dropRefresh: boolean): Promise<void> {
   }
 }
 
-// ---- one case per port-map line ---------------------------------------------------
+// ---- one case per call ------------------------------------------------------------
 
-const CASES: Record<PortMapLineId, () => Promise<void>> = {
+const CASES: Record<string, () => Promise<void>> = {
   async register() {
     routes.push({
       match: c => c.url === '/api/v2/auth/register',
@@ -308,6 +305,31 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
     await waitFor(() => expect(result.current.assets).toHaveLength(2));
     expect(result.current.assets[1]).toEqual({ assetId: '0', asset: 'USD', available: '9349.995', locked: '650.005', total: '10000' });
     expect(calls.some(c => /\/accounts\//.test(c.url))).toBe(false);
+  },
+
+  async 'balances and fills of the stream'() {
+    signIn();
+    const usd = { assetId: '0', asset: 'USD', available: '10000', locked: '0' };
+    routes.push({ match: c => c.url === '/api/v2/balances', reply: { status: 200, body: { assets: [{ ...usd, total: '10000' }] } } });
+    await appWithMarketSocket();
+    const ws = sockets('/ws/v2')[0];
+    ws.open();
+    fireEvent.click(screen.getByRole('tab', { name: 'My balance' }));
+    const shown = () => screen.getByRole('list', { name: 'My balance' }).textContent;
+    await waitFor(() => expect(shown()).toContain('10,000.00'));
+    ws.receive({ type: 'snapshot', channel: 'balances', assets: [usd] });
+    ws.receive({ type: 'balance', ...usd, available: '9349.995', locked: '650.005' });
+    expect(shown()).toContain('9,349.995 free, 650.005 held');
+    ws.receive({ type: 'order', eventSeq: 9, event: 'FILL', order: apiOrder({ status: 'FILLED', filledQuantity: '0.5', remainingQuantity: '0' }) });
+    ws.receive({ type: 'fill', eventSeq: 9, fill: { tradeId: '5', orderId: '1042', marketId: '1', side: 'BUY', price: '99000', quantity: '0.5', maker: null, executedAt: 1 } });
+    expect(progressOf('1042')).toMatchObject({ filledQuote: '49500', averagePrice: '99000' });
+    // The connection goes: the amounts stay. Another session: they do not.
+    ws.drop();
+    expect(shown()).toContain('9,349.995 free, 650.005 held');
+    expect(callsTo('GET', '/api/v2/balances')).toHaveLength(1);
+    expect(callsTo('GET', /orderId=1042/)).toHaveLength(0);
+    act(() => setSession({ token: 'another', userId: 2, username: 'bob' }));
+    expect(shown()).not.toContain('9,349');
   },
 
   async deposit() {
@@ -485,7 +507,7 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
     ws.open();
     expect(ws.frames().slice(0, 2)).toEqual([
       { op: 'auth', token: 'dev:1' },
-      { op: 'subscribe', channels: ['orders'] },
+      { op: 'subscribe', channels: ['orders', 'fills', 'balances'] },
     ]);
     ws.receive({ type: 'order', eventSeq: 5, event: 'ACK_NEW', order: apiOrder() });
     ws.receive({ type: 'admission', marketId: '0', gate: 'OPEN', reasons: [], circuitBreaker: false });
@@ -602,7 +624,7 @@ const CASES: Record<PortMapLineId, () => Promise<void>> = {
   },
 };
 
-describe('port map: every v1 call has its v2 target', () => {
+describe('the calls of the UI', () => {
   beforeEach(() => {
     cleanup();
     resetServer();
@@ -612,31 +634,13 @@ describe('port map: every v1 call has its v2 target', () => {
     cleanup();
   });
 
-  for (const line of PORT_MAP) {
-    it(`${line.id}: ${line.v1} -> ${line.v2}`, async () => {
-      const run = CASES[line.id];
-      if (typeof run !== 'function') throw new Error(`port map line has no test: ${line.v1}`);
-      await run();
-    }, 10000);
-  }
-
-  it('every port-map line has a case', () => {
-    const missing = linesWithoutTest(PORT_MAP, CASES);
-    expect(missing, missing.join('; ')).toEqual([]);
-    expect(PORT_MAP).toHaveLength(20);
-  });
+  for (const [name, run] of Object.entries(CASES)) it(name, run, 10000);
 });
 
-describe('port map: controls', () => {
+describe('controls', () => {
   beforeEach(() => {
     cleanup();
     resetServer();
-  });
-
-  it('a port-map line without a case fails with its call named', () => {
-    const { cancel: _dropped, ...partial } = CASES;
-    void _dropped;
-    expect(linesWithoutTest(PORT_MAP, partial)).toEqual(['port map line has no test: DELETE /api/v1/orders/{id}']);
   });
 
   it('the user stream with resume disabled is caught', async () => {

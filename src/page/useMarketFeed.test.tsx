@@ -160,6 +160,26 @@ describe('a hole in the book', () => {
     expect(now().block).toBeNull();
   });
 
+  it('a thin book asks for nothing', async () => {
+    const { ws, now } = await connected(); // one level a side
+    for (let s = 0, answered = 0; s < 60; s++) {
+      await pass(1000);
+      for (; answered < pings(); answered++) ws.receive(PONG);
+    }
+    expect(now().block).toBeNull();
+    expect(refreshes()).toBe(0);
+  });
+
+  it('a level is matched by its exact price, down to the last decimal', async () => {
+    const { ws, now } = await connected();
+    const change = (price: string, updateType: string, quantity = '1') => ({ price, quantity, orderCount: 1, side: 'ASK', updateType });
+    const next = (bookVersion: number, ...changes: object[]) => ({ ...delta(bookVersion - 1, bookVersion), changes });
+    ws.receive(next(6, change('0.00000001', 'NEW_LEVEL'), change('0.00000002', 'NEW_LEVEL')));
+    ws.receive(next(7, change('0.00000002', 'DELETE_LEVEL')));
+    await show();
+    expect(now().orderBook.asks.map(l => l.price)).toEqual([0.00000001, 101]);
+  });
+
   it('a change that follows the book blocks nothing', async () => {
     const { ws, now } = await connected();
     ws.receive(delta(5, 6));
@@ -184,5 +204,42 @@ describe('a hole in the book', () => {
     ws.receive(book(102, 3010));
     await show();
     expect(now().block).toBeNull();
+  });
+});
+
+describe('the service starts over', () => {
+  const empty = { type: 'BOOK_SNAPSHOT', marketId: 1, bids: [], asks: [], bookVersion: 0, timestamp: T };
+
+  it('the next book counts although its version is lower', async () => {
+    const { ws, now } = await connected();
+    ws.receive({ ...empty, stale: true });
+    await show();
+    expect(now().block).not.toBeNull();
+    ws.receive(book(120, 3));
+    await show();
+    expect(now().block).toBeNull();
+    expect(now().orderBook.asks.map(l => l.price)).toEqual([120]);
+  });
+
+  it('an empty book of version 0 replaces the old prices', async () => {
+    const { ws, now } = await connected();
+    ws.receive({ ...empty, stale: true });
+    ws.receive(empty);
+    await show();
+    expect(now().block).toBeNull();
+    expect(now().orderBook.asks).toEqual([]);
+  });
+
+  it('a market nobody has used takes its first change', async () => {
+    const { result } = renderHook(() => useMarketFeed(getMarkets()[0]));
+    const ws = lastSocket('/ws');
+    ws.open();
+    ws.receive(empty);
+    await show();
+    ws.receive(delta(0, 1));
+    await show();
+    expect(result.current.block).toBeNull();
+    expect(result.current.orderBook.asks).toHaveLength(1);
+    expect(refreshes()).toBe(0);
   });
 });

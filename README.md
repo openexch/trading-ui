@@ -42,10 +42,10 @@ if you cannot bind privileged ports) with proxies configured for:
 
 | Path | Target |
 |------|--------|
-| `/ws/v2` | `ws://localhost:8084` (user stream, `oe-stream`) |
-| `/ws` | `ws://localhost:8081` (market data, `oe-marketdata`) |
+| `/ws/v2` | `ws://localhost:8081` (user stream, `oe-stream`) |
+| `/ws` | `ws://localhost:8083` (market data, `oe-marketdata`) |
 | `/api/v2` | `http://localhost:8080` (REST gateway, `oe-gateway`) |
-| `/api/candles` | `http://localhost:8081` (candles, `oe-marketdata`) |
+| `/api/candles` | `http://localhost:8083` (candles, `oe-marketdata`) |
 
 ### Build
 

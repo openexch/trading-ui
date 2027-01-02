@@ -37,7 +37,7 @@ export function OrderForm(props: OrderFormProps) {
   const ids = useId();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuTrigger = useRef<HTMLButtonElement>(null);
-  const { assets, refresh } = useBalances();
+  const { assets, orderMoved } = useBalances();
   const { draft: stored, sending: tracked, askedForAccount } = useFormState();
 
   useLayoutEffect(() => enterMarket(market), [market]);
@@ -65,8 +65,8 @@ export function OrderForm(props: OrderFormProps) {
   const status = progress?.status;
   const filled = progress?.filledQuantity;
   useEffect(() => {
-    if (accepted) void refresh();
-  }, [accepted, status, filled, refresh]);
+    if (accepted) orderMoved();
+  }, [accepted, status, filled, orderMoved]);
 
   // ---- the draft ----
   const resultSeen = tracked?.phase === 'accepted' && isSettled(tracked.sent, progress);

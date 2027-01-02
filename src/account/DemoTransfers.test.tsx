@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { AuthProvider } from '../auth/AuthContext';
 import { getSession, setSession } from '../auth/session';
 import { amountError, isDemoLimit, transferFunds } from '../api/demoTransfers';
+import { notifyBalances } from '../hooks/balanceFrames';
 import { BalancesProvider } from '../hooks/useBalances';
 import { setMarketList } from '../markets/marketStore';
 import { TEST_MARKET_LIST } from '../test/markets';
@@ -113,23 +114,20 @@ it.each([
   expect(transfers).toHaveLength(1);
 });
 
-it.each(['before', 'after'])('a balances poll that answers %s the transfer does not lose the result', async order => {
+it.each(['before', 'after'])('a balances read that answers %s the transfer does not lose the result', async order => {
   const { balances } = setup([usd]);
   const transfer = held();
   const fetchNow = globalThis.fetch;
   vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) =>
     url.endsWith('/deposit') ? transfer.response() : fetchNow(url, init)));
-  const poll = vi.spyOn(globalThis, 'setInterval');
   funds();
   await screen.findByRole('textbox', { name: 'Demo amount' });
-  const tick = poll.mock.calls.find(call => call[1] === 5000)![0] as () => void;
-  poll.mockRestore();
   enter('1');
   fireEvent.click(button('Deposit'));
   expect(result()).toBe('Sending transfer…');
   const old = held();
   balances.mockImplementationOnce(old.response);
-  await act(async () => { tick(); });
+  await act(async () => notifyBalances('dev:1', { kind: 'down' }));
   const stale = balancesOf({ ...usd, available: '7', total: '7', demoTransferMax: '5' });
   const shown = { ...usd, available: '9', total: '9' };
   if (order === 'before') await act(async () => old.give(stale));

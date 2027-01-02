@@ -15,6 +15,7 @@
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { apiRequest } from '../api/gateway';
+import { noticeMarkets } from '../markets/marketStore';
 
 export interface AdmissionFrame {
   /** As on the wire: "0" is the gate of every market. */
@@ -77,7 +78,10 @@ async function readStatus(): Promise<AdmissionFrame[]> {
       signal: AbortSignal.timeout(READ_TIMEOUT_MS),
     });
     const rows = res.ok ? res.body?.admission : null;
-    return Array.isArray(rows) ? rows.map(parseAdmission).filter(r => r !== null) : [];
+    const gates = Array.isArray(rows) ? rows.map(parseAdmission).filter(r => r !== null) : [];
+    // One row per market of the exchange: a new one is seen here as well.
+    noticeMarkets(gates.map(g => g.marketId));
+    return gates;
   } catch {
     return [];
   }
