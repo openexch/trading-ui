@@ -5,7 +5,7 @@ import type { CandleData, Market, OrderBook } from '../types/market';
 import { foldLiveCandle } from '../utils/candles';
 import { amountDecimals, amountText, percentText, priceText } from './format';
 import { columnHeight, FORM_HEIGHT, formColumn, levelRows, tradeRows } from './layout';
-import { findMarkets, quotesOf } from './MarketPicker';
+import { findMarkets, quoteButtons, quotesOf } from './MarketPicker';
 import { gapText } from './PriceList';
 import { pageSizeFor } from './usePageSize';
 
@@ -91,6 +91,17 @@ describe('the market list', () => {
     expect(findMarkets(markets, 'USD', ' eth').map(m => m.symbol)).toEqual(['ETH-USD']);
     expect(findMarkets(markets, 'EUR', 'bitcoin').map(m => m.symbol)).toEqual(['BTC-EUR']);
     expect(findMarkets(markets, 'USD', 'nothing')).toEqual([]);
+  });
+
+  it('puts the markets that start with the text before those that only contain it', () => {
+    const named = [['SHOP-USD', 'Shop'], ['OP-USD', 'Optimism'], ['XYZ-USD', 'Operator']]
+      .map(([symbol, name], i) => ({ ...TEST_MARKETS[0], id: i + 1, symbol, name, quoteAsset: 'USD' }));
+    expect(findMarkets(named, 'All', 'op').map(m => m.symbol)).toEqual(['OP-USD', 'XYZ-USD', 'SHOP-USD']);
+  });
+
+  it('gives up to three quote currencies a button and puts the rest of a longer list in a menu', () => {
+    expect(quoteButtons(['USD', 'USDT', 'EUR'])).toEqual({ buttons: ['USD', 'USDT', 'EUR'], menu: [] });
+    expect(quoteButtons(['USD', 'USDT', 'BTC', 'EUR'])).toEqual({ buttons: ['USD', 'USDT'], menu: ['BTC', 'EUR'] });
   });
 });
 
